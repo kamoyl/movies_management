@@ -1032,9 +1032,6 @@ probing_gpu()
   if [[ ${NCNN_METHOD} == rife ]]
   then
     PROBE_PARAMETERS=(-m rife-v4.6)
-  elif [[ ${NCNN_METHOD} == realsr ]]
-  then
-    PROBE_PARAMETERS=(-m models-DF2K)
   fi
   local NCNN_BINARY
   NCNN_BINARY="$(readlink -f "$(command -v "${NCNN_METHOD}-ncnn-vulkan")")"
@@ -1129,21 +1126,6 @@ interpolating_extracted_frames()
   if [[ ${NCNN_METHOD} == rife ]]
   then
     NCNN_PARAMETERS=(-v -g "${NCNN_GPUS}" -j "${NCNN_THREADS}" -u -n ${INTER_FRAMES_COUNT} -m rife-v4.6)
-  elif [[ ${NCNN_METHOD} == realsr ]]
-  then
-    NCNN_SCALE=4
-    OUTPUT_FPS_ROUND="${NCNN_SCALE}"
-    NCNN_PARAMETERS=(-v -g "${NCNN_GPUS}" -j "${NCNN_THREADS}" -s ${NCNN_SCALE} -t 0,0 -x -m models-DF2K)
-  elif [[ ${NCNN_METHOD} == realesrgan ]]
-  then
-    NCNN_SCALE=2 # or 3 or 4
-    OUTPUT_FPS_ROUND="${NCNN_SCALE}"
-    NCNN_PARAMETERS=(-v -g "${NCNN_GPUS}" -j "${NCNN_THREADS}" -s ${NCNN_SCALE} -t 0,0 -n 4 -x)
-  elif [[ ${NCNN_METHOD} == srmd ]]
-  then
-    NCNN_SCALE=2 # or 3 or 4
-    OUTPUT_FPS_ROUND="${NCNN_SCALE}"
-    NCNN_PARAMETERS=(-v -g "${NCNN_GPUS}" -j "${NCNN_THREADS}" -t 0,0 -n 4 -x)
   fi
   # NCNN looks for its models (e.g. rife-v4.6) next to the path it was started with; started through a
   # symlink (e.g. /usr/local/bin on macOS) it would not find them, so the real path is used
@@ -1533,15 +1515,8 @@ interpolation_video_file()
     OUTPUT_FRAME_RATE="$((INPUT_FRAME_RATE_NUM * TARGET_FRAME_COUNT))/${INPUT_FRAME_RATE_DEN}"
     OUTPUT_FPS=$(echo "${INPUT_FPS}*${TARGET_FRAME_COUNT}" | bc)
     OUTPUT_FPS_ROUND=$(printf "%.0f\n" ${OUTPUT_FPS})
-  elif [[ ${NCNN_METHOD} == realsr ]]
-  then
-    TARGET_FRAME_SCALE="4"
-    INTER_FRAMES_COUNT=${INPUT_FRAMES_COUNT}
-    OUTPUT_FRAME_RATE="${INPUT_FRAME_RATE}"
-    OUTPUT_FPS=${INPUT_FPS}
-    OUTPUT_FPS_ROUND="${TARGET_FRAME_SCALE}x"
   else
-    error "  NCNN method ${YELLOW}${NCNN_METHOD}${RED} has no frame-count settings in ${FUNCNAME[0]} (supported: rife, realsr)"
+    error "  NCNN method ${YELLOW}${NCNN_METHOD}${RED} has no frame-count settings in ${FUNCNAME[0]} (supported: rife)"
     ERROR_CODE="2"
     failed
   fi
@@ -1571,10 +1546,6 @@ interpolation_video_file()
     INPUT_FRAMES_COUNT="$((DECODED_FRAMES_COUNT + RECOVERED_FRAMES_COUNT))"
     INPUT_FRAMES_LEADING=$(printf "%08d\n" ${INPUT_FRAMES_COUNT})
     INTER_FRAMES_COUNT="$((INPUT_FRAMES_COUNT * ${TARGET_FRAME_COUNT:-1}))"
-    if [[ ${NCNN_METHOD} == realsr ]]
-    then
-      INTER_FRAMES_COUNT="${INPUT_FRAMES_COUNT}"
-    fi
     INPUT_FRAMES_INTER_LEADING=$(printf "%08d\n" ${INTER_FRAMES_COUNT})
   fi
 
@@ -2767,16 +2738,10 @@ starting_part_encoding()
   local FFPROBE_JSON="${TMP}/${PART_MERGED_FILE%.mkv}_ffprobe.json"
   ffprobe -v quiet -print_format json -show_streams "${PART_MERGED_FILE}" > "${FFPROBE_JSON}"
   handbrake_streams_options "${FFPROBE_JSON}"
-  # the crop was read from the source; realsr parts are TARGET_FRAME_SCALE (4) times bigger
-  # (a resumed chunk may be encoded before interpolation_video_file has set it)
-  local CROP_SCALE="1"
-  if [[ ${NCNN_METHOD} == realsr ]]
-  then
-    CROP_SCALE="${TARGET_FRAME_SCALE:-4}"
-  fi
+  # the crop was read from the source; the parts have the source's size
   local CROP_TOP CROP_BOTTOM CROP_LEFT CROP_RIGHT
   IFS=: read -r CROP_TOP CROP_BOTTOM CROP_LEFT CROP_RIGHT <<< "${HANDBRAKE_CROP}"
-  local PART_CROP="$((CROP_TOP * CROP_SCALE)):$((CROP_BOTTOM * CROP_SCALE)):$((CROP_LEFT * CROP_SCALE)):$((CROP_RIGHT * CROP_SCALE))"
+  local PART_CROP="${HANDBRAKE_CROP}"
   VMAF_REFERENCE_CROP=""
   if [[ ${HANDBRAKE_CROP} != 0:0:0:0 ]]
   then

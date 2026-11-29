@@ -86,18 +86,8 @@ $0 -R -i FILE [ -o var ] [ -v ]
           (BDMV/PLAYLIST/00800.mpls; the run lists the longest playlists)
     ${LIME}-N${DODGERBLUE1}  NCNN/Vulkan method (default: ${CYAN}rife${DODGERBLUE1}); supported by this script:
                      ${ORANGERED1}rife        ${DARKCYAN}- Real-Time Intermediate Flow Estimation (frame interpolation)    ${DEEPPINK1}(https://github.com/nihui/rife-ncnn-vulkan)
-                     ${ORANGERED1}realsr      ${DARKCYAN}- superresolution (4x scale)                                      ${DEEPPINK1}(https://github.com/nihui/realsr-ncnn-vulkan)
                      ${ORANGERED1}none        ${DARKCYAN}- no NCNN processing: each source chunk is only encoded (needs -E); steps 2-5 are
                                    skipped, no GPU is used, an HDR video stays HDR (-T is not needed)
-          ${DODGERBLUE1}not supported (rejected; dain and cain were removed on 28 Nov: never used, RIFE is better or faster):
-                     ${ORANGERED1}ifrnet      ${DARKCYAN}- Intermediate Feature Refine Network (frame interpolation)       ${DEEPPINK1}(https://github.com/nihui/ifrnet-ncnn-vulkan)
-                     ${ORANGERED1}dain        ${DARKCYAN}- Depth-Aware Video Frame Interpolation                           ${DEEPPINK1}(https://github.com/nihui/dain-ncnn-vulkan)
-                     ${ORANGERED1}cain        ${DARKCYAN}- Channel Attention Frame Interpolation                           ${DEEPPINK1}(https://github.com/nihui/cain-ncnn-vulkan)
-                     ${ORANGERED1}Real-ESRGAN ${DARKCYAN}- image and video restoration                                     ${DEEPPINK1}(https://github.com/xinntao/Real-ESRGAN-ncnn-vulkan)
-                     ${ORANGERED1}srmd        ${DARKCYAN}- superresolution                                                 ${DEEPPINK1}(https://github.com/nihui/srmd-ncnn-vulkan)
-                     ${ORANGERED1}waifu2x     ${DARKCYAN}- superresolution and denoising                                   ${DEEPPINK1}(https://github.com/nihui/waifu2x-ncnn-vulkan)
-                     ${ORANGERED1}realcugan   ${DARKCYAN}- superresolution + converter                                     ${DEEPPINK1}(https://github.com/nihui/realcugan-ncnn-vulkan)
-                     ${ORANGERED1}zimage      ${DARKCYAN}- image generator                                                 ${DEEPPINK1}(https://github.com/nihui/zimage-ncnn-vulkan)
     ${LIME}-o${DODGERBLUE1}  workspace root for temporary files and logs
           (default directory is: ${CYAN}${HOME}/var${DODGERBLUE1}; TMP and LOG are created inside it for every run)
     ${LIME}-O${DODGERBLUE1}  separate root for extracted and processed frame data (performance of IOPs is crucial)
@@ -448,10 +438,10 @@ then
 fi
 
 case "${NCNN_METHOD}" in
-  rife|realsr|none)
+  rife|none)
     ;;
   *)
-    error "  NCNN method ${YELLOW}${NCNN_METHOD}${RED} is not supported by this script (supported: rife, realsr, none)"
+    error "  NCNN method ${YELLOW}${NCNN_METHOD}${RED} is not supported by this script (supported: rife, none; the others were removed on 28-29 Nov: never used, RIFE is better)"
     ERROR_CODE="2"
     failed
     ;;
@@ -705,15 +695,6 @@ fi
 TERMINAL_WIDTH=$(tput cols)
 TERMINAL_HEIGHT=$(tput lines)
  
-# Processing repositories and building tools
-## ncnn-release-build "xinntao/Real-ESRGAN-ncnn-vulkan"
-# ncnn-release-build "nihui/srmd-ncnn-vulkan"
-# ncnn-release-build "nihui/waifu2x-ncnn-vulkan"
-# ncnn-release-build "nihui/realcugan-ncnn-vulkan"
-# ncnn-release-build "nihui/zimage-ncnn-vulkan"
-## ncnn-release-build "nihui/Stable-Diffusion-NCNN"
-## ncnn-release-build "nihui/ifrnet-ncnn-vulkan"
-## ncnn-release-build ""
 
 exit_function()
 {

@@ -115,7 +115,7 @@ what changed and why. Speed work has its own section:
 - `.config_video` checks the results of MP4→MKV conversion, HDR→SDR tone mapping, stream and frame merging, `mkvmerge`/`mkvpropedit` calls, and OMDb/TheMovieDB responses. `mkvpropedit` output goes to `LOG/<name>_mkvpropedit.log` instead of `/dev/null`. A failed VMAF check is reported and recorded as `error` in the statistics, but does not stop the run. Optional steps (cover download, permissions, tag cleanup) produce warnings only.
 - `encoding_process` fails early when the destination directory is not writable. It encodes the eng/pol/dut audio tracks (numbered among audio tracks, as HandBrakeCLI `-a` expects); with no such track it takes all audio tracks, and with no audio at all it uses `-a none`. Without an eng/pol/dut subtitle track it encodes without subtitles (`-s none`). Each fallback is reported with a warning. It reports a HandBrake start-up failure, and otherwise says clearly that the encode was only *started* in the background.
 - `movies_encoding` also checks for `mediainfo`, `mkvpropedit`, and, with `-e`, `HandBrakeCLI`.
-- `interpolation_nncn` checks the required tools (missing tool: exit 127) and the FFmpeg features it will need (the intermediate codec's encoder; `libplacebo` for an HDR video unless `-T`; `libvmaf` with `-Q`) before doing any work, and accepts only `rife`, `realsr`, and `none` (encode only, with `-E`). An invalid `-s` value or unsupported method exits with code 2. It validates the video duration, the `mkvmerge` split result, the last chunk number, and each chunk file. NCNN failures are reported as errors, and Ctrl+C reports the matching method's logs and exits with code 130.
+- `interpolation_nncn` checks the required tools (missing tool: exit 127) and the FFmpeg features it will need (the intermediate codec's encoder; `libplacebo` for an HDR video unless `-T`; `libvmaf` with `-Q`) before doing any work, and accepts only `rife` and `none` (encode only, with `-E`). An invalid `-s` value or unsupported method exits with code 2. It validates the video duration, the `mkvmerge` split result, the last chunk number, and each chunk file. NCNN failures are reported as errors, and Ctrl+C reports the matching method's logs and exits with code 130.
 
 Exit codes: `0` success, `1` processing error, `2` invalid usage or input, `127` missing tool, `130` interrupted. When an external tool fails, its own exit code is shown in the error message, but the script still exits with `1`, so a tool's code (for example `mkvmerge` exit `2`) is never mistaken for invalid usage.
 
@@ -217,7 +217,7 @@ The encode destination defaults to `/media/ready` (`DESTINATION_DIR` in `handbra
 
 ## `interpolation_nncn`
 
-Use this script to process a video in one-minute chunks with an NCNN/Vulkan interpolation or upscaling executable.
+Use this script to process a video in one-minute chunks with the NCNN/Vulkan interpolation executable (RIFE).
 
 ```bash
 ./interpolation_nncn -i "Video.mkv" [options]
@@ -447,7 +447,7 @@ The lossless codecs need a lot of disk space. At 4K, that is about 11 GB per min
 INTERMEDIATE_CODEC=x264_crf10 ./interpolation_nncn -i "Movie.mkv"
 ```
 
-The method names listed by the script's help include `rife`, `realsr`, `ifrnet`, `dain`, `cain`, `Real-ESRGAN`, `srmd`, `waifu2x`, `realcugan`, and `zimage`. However, the current processing configuration has explicit parameter sets only for `rife`, `realsr`, `realesrgan`, and `srmd`. `rife` is the default and doubles the frame rate. `dain` and `cain` were removed on 28 Nov (Done item 51): never used in any run, no tests, and RIFE is the better choice overall (general knowledge, not measured here: DAIN is very slow, CAIN smears fast motion). `realsr` is configured for 4x scaling, while `realesrgan` and `srmd` use 2x scaling. Other names shown in the help do not currently have equivalent method setup in `.config_video`; do not assume they will run successfully. Method spelling must match the executable name used by the script (for example, `realesrgan`).
+`interpolation_nncn` supports two methods: `rife` (the default, doubles the frame rate with the `rife-v4.6` model) and `none` (encode only, with `-E`). All the other NCNN methods were removed (Done items 51 and 52): DAIN and CAIN on 28 Nov, and on 29 Nov `realsr` with the unreachable `realesrgan`/`srmd` settings and the rejected `ifrnet`, `Real-ESRGAN`, `srmd`, `waifu2x`, `realcugan` and `zimage` names. None was used in any run or had a test; RIFE is the better choice overall (general knowledge, not measured here: DAIN is very slow, CAIN smears fast motion), and upscaling is a different job from interpolation. Any other `-N` value stops with exit code 2.
 
 Examples:
 
@@ -893,6 +893,8 @@ Peak space use per chunk was 30–37 GB of PNG frames.
     - Checked: 1 new test (8 series, 2 striped), the chart tests updated to 7 charts.
 51. **DAIN and CAIN removed** (28 Nov, the user's proposal). Neither was used in any run (all runs used RIFE or `-N none`) and neither had a test; RIFE is the better choice overall (general knowledge, not measured here: DAIN is very slow, CAIN smears fast motion). `-N dain` and `-N cain` now stop with exit 2 and list the supported methods (`rife`, `realsr`, `none`); the help lists them as rejected. The binaries in `/usr/local/bin` are left alone.
     - Checked: 1 new test (`-N dain` stops with 2 and says what is supported).
+52. **Only RIFE is left, and the PDF tables are fixed** (29 Nov, the user's proposal). `realsr` (4× upscaling) was never used and had no test, the `realesrgan` and `srmd` settings could never be reached, and the 6 rejected names in the help were only noise; all are removed, with the commented `ncnn-release-build` lines. `-N` now accepts `rife` and `none`. Fixed in `documenting` while there: the methods table of the PDF cut the `none` row after its first line, linked it to "needs -E", listed the `-c` codecs as methods, and the options table missed the sub-options `-c`, `-g` and `-M`. The "supported" column is gone (every listed method is supported). Kept for later (backlog): `ifrnet` and newer RIFE models (after 4.6) as a one-time comparison.
+    - Checked: tests 405 passed (`-N realsr` stops with 2; the help no longer lists it; the `none` row whole and without a link; no codecs among the methods; the 3 sub-options in the options table); shellcheck 2 warnings fewer.
 
 **Second run, native 4K.** The first run (below) scaled the frames down to 1920×800, a quarter of the pixels of chunk 029 (3840×1600, HDR), so its sizes were about 4× too low. This run used 300 PNG frames at native resolution, encoded as 50 fps, scaled to a 60 s chunk of 3000 frames, on the same Mac. VMAF compares each encode with the source frames. The frames were not tone-mapped (no `libplacebo` on the Mac); VMAF is not made for HDR (PQ) video, so its values are for comparison only.
 
@@ -1069,4 +1071,4 @@ Requirements: a TeX distribution (TeX Live or MacTeX: `latexmk`, `pdflatex`, `kp
 
 ## Notes on option/help mismatches
 
-The help output (`-h`) and the option parsers of both scripts list the same options; unknown options exit with code 2. `interpolation_nncn -h` separates the methods it supports (`rife`, `realsr`, and `none`) from those that are listed but rejected.
+The help output (`-h`) and the option parsers of both scripts list the same options; unknown options exit with code 2. `interpolation_nncn -h` lists the methods it supports (`rife` and `none`).

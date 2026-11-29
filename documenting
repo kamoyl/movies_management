@@ -146,8 +146,17 @@ then
   exit 1
 fi
 awk "${TEX_ESCAPING}"'
+function flush_method()
+{
+  if (method != "")
+  {
+    printf "\\texttt{%s} & %s & %s \\\\\n", tex(method), tex(method_text), (method_url == "" ? "" : "\\url{" method_url "}") > METHODS
+  }
+  method = ""
+}
 function flush()
 {
+  flush_method()
   if (option != "")
   {
     printf "\\texttt{%s} & %s \\\\\n", tex(option), tex(text) > OPTIONS
@@ -155,23 +164,31 @@ function flush()
   option = ""
   text = ""
 }
-/^    -[A-Za-z]  / { flush(); option = substr($1, 1); sub(/^    -[A-Za-z]  /, ""); text = trim($0); sub(/; supported by this script:$/, "", text); next }
+/^ {4}( {2})?-[A-Za-z]  / { flush(); option = $1; sub(/^ +-[A-Za-z]  /, ""); text = trim($0); sub(/; supported by this script:$/, "", text); next }
 option == "" { next }
-/not supported/ { supported = "no"; next }
+# a list item (method of -N, codec of -c): only the methods become rows of their own table
 /^ {21}[A-Za-z][A-Za-z0-9-]* +- / {
-  name = $1
-  line = $0
-  sub(/^ +[^ ]+ +- /, "", line)
-  url = line
-  sub(/^.*\(/, "", url)
-  sub(/\).*$/, "", url)
-  sub(/ +\(https?:.*$/, "", line)
-  printf "\\texttt{%s} & %s & %s & \\url{%s} \\\\\n", tex(name), (supported == "no" ? "no" : "yes"), tex(trim(line)), url > METHODS
+  flush_method()
+  if (option != "-N")
+  {
+    next
+  }
+  method = $1
+  method_text = $0
+  sub(/^ +[^ ]+ +- /, "", method_text)
+  method_url = ""
+  if (match(method_text, /\(https?:[^)]*\)/))
+  {
+    method_url = substr(method_text, RSTART + 1, RLENGTH - 2)
+    method_text = substr(method_text, 1, RSTART - 1)
+  }
+  method_text = trim(method_text)
   next
 }
-{ text = text " " trim($0) }
+method != "" && /^ {35}/ { method_text = method_text " " trim($0); next }
+{ flush_method(); text = text " " trim($0) }
 END { flush() }
-' supported=yes OPTIONS="${GENERATED}/options.tex" METHODS="${GENERATED}/methods.tex" "${GENERATED}/help.txt"
+' OPTIONS="${GENERATED}/options.tex" METHODS="${GENERATED}/methods.tex" "${GENERATED}/help.txt"
 
 # settings: NAME="${NAME:-default}" (also indented, inside a function) with the comment block above
 # it; code lines between them (an if/else choosing NAME_DEFAULT, a sibling setting) are skipped

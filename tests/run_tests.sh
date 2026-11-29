@@ -53,6 +53,16 @@ assert_contains()
   fi
 }
 
+assert_not_contains()
+{
+  if [[ $2 == *"$3"* ]]
+  then
+    fail "$1" "expected output not to contain: $3"
+  else
+    pass "$1"
+  fi
+}
+
 # Plain logging stubs used instead of the coloured versions from .config
 STUBS='
 error() { printf "ERROR:%s\n" "$*"; }
@@ -119,7 +129,7 @@ assert_contains "interpolation_nncn is read whole before it runs (safe to edit d
 OUTPUT="$(TERM=dumb bash "${REPO_ROOT}/interpolation_nncn" -h 2>&1)"
 assert_contains "interpolation_nncn -h documents -F (fresh start, resume by default)" "${OUTPUT}" "-F  fresh start: by default a run resumes"
 assert_contains "interpolation_nncn -h keeps -r (the default)" "${OUTPUT}" "-r  resume (the default"
-assert_contains "interpolation_nncn -h separates unsupported methods" "${OUTPUT}" "not supported (rejected"
+assert_not_contains "interpolation_nncn -h lists only the methods it supports" "${OUTPUT}" "realsr"
 assert_contains "interpolation_nncn -h documents -T (no tone mapping)" "${OUTPUT}" "-T  no tone mapping"
 mkdir -p "${WORK_DIR}/cli" && echo x > "${WORK_DIR}/cli/x.mkv"
 OUTPUT="$(cd "${WORK_DIR}/cli" && TERM=dumb bash "${REPO_ROOT}/interpolation_nncn" -i x.mkv -o "${WORK_DIR}/cli/v" -F -r 2>&1)"; STATUS=$?
@@ -134,9 +144,9 @@ assert_contains "interpolation_nncn -M with a wrong size says why" "${OUTPUT}" "
 OUTPUT="$(cd "${WORK_DIR}/cli" && TERM=dumb bash "${REPO_ROOT}/interpolation_nncn" -i x.mkv -o "${WORK_DIR}/cli/v" -N none 2>&1)"; STATUS=$?
 assert_status   "interpolation_nncn -N none without -E stops with 2" 2 "${STATUS}"
 assert_contains "interpolation_nncn -N none without -E says why" "${OUTPUT}" "-N none only encodes the chunks, so it needs -E"
-OUTPUT="$(cd "${WORK_DIR}/cli" && TERM=dumb bash "${REPO_ROOT}/interpolation_nncn" -i x.mkv -o "${WORK_DIR}/cli/v" -N dain 2>&1)"; STATUS=$?
-assert_status   "interpolation_nncn rejects the removed -N dain with 2" 2 "${STATUS}"
-assert_contains "interpolation_nncn -N dain says what is supported" "${OUTPUT}" "supported: rife, realsr, none"
+OUTPUT="$(cd "${WORK_DIR}/cli" && TERM=dumb bash "${REPO_ROOT}/interpolation_nncn" -i x.mkv -o "${WORK_DIR}/cli/v" -N realsr 2>&1)"; STATUS=$?
+assert_status   "interpolation_nncn rejects the removed -N realsr with 2" 2 "${STATUS}"
+assert_contains "interpolation_nncn -N realsr says what is supported" "${OUTPUT}" "supported: rife, none"
 OUTPUT="$(cd "${WORK_DIR}/cli" && TERM=dumb bash "${REPO_ROOT}/interpolation_nncn" -i x.mkv -o "${WORK_DIR}/cli/v" -N none -E -T 2>&1)"; STATUS=$?
 assert_status   "interpolation_nncn -N none with -T stops with 2" 2 "${STATUS}"
 OUTPUT="$(cd "${WORK_DIR}/cli" && TERM=dumb bash "${REPO_ROOT}/interpolation_nncn" -i x.mkv -o "${WORK_DIR}/cli/v" -c x265 2>&1)"; STATUS=$?
@@ -1188,7 +1198,9 @@ cp -R "${REPO_ROOT}/documenting" "${REPO_ROOT}/.config" "${REPO_ROOT}/.config_vi
 GENERATED="$("${DOC_DIR}/documenting" -g 2> /dev/null)"
 assert_status "generating the facts succeeds" 0 $?
 if [ "$(grep -c '^\\texttt{-' "${GENERATED}/options.tex" 2> /dev/null)" -ge 10 ]; then pass "every option of -h is a table row"; else fail "every option of -h is a table row"; fi
-assert_contains "a method name with digits is a method, not option text" "$(cat "${GENERATED}/methods.tex" 2> /dev/null)" '\texttt{waifu2x} & no'
+assert_contains "a method continued on the next line is one row, without a link when it has none" "$(cat "${GENERATED}/methods.tex" 2> /dev/null)" 'an HDR video stays HDR (-T is not needed) &  \\'
+assert_not_contains "the codecs of -c are not methods" "$(cat "${GENERATED}/methods.tex" 2> /dev/null)" 'texttt{av1}'
+assert_contains "the sub-options (-c, -g, -M) are rows too" "$(grep -c 'texttt{-[cgM]}' "${GENERATED}/options.tex" 2> /dev/null)" "3"
 assert_contains "-S tells which settings reach the service" "$(cat "${GENERATED}/settings.tex" 2> /dev/null)" 'PNG\_COMPRESSION\_LEVEL}\newline{\scriptsize .config\_video} & \texttt{1} & yes'
 if grep -q ';nan;' "${GENERATED}/state_over_time.csv" 2> /dev/null && [ "$(wc -l < "${GENERATED}/state_over_time.csv")" -ge 8 ]; then pass "the README table becomes chart data, empty cells as nan"; else fail "the README table becomes chart data, empty cells as nan"; fi
 printf '\nUNDOCUMENTED_SETTING="${UNDOCUMENTED_SETTING:-1}"\n' >> "${DOC_DIR}/.config_video"
