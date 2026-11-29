@@ -856,6 +856,19 @@ OUTPUT="$(PATH="${WORK_DIR}/rangebin:${PATH}" run_with_helpers "${RANGE_SETUP}"'
 assert_contains "a movie not starting at 0 keeps the chunk file" "${OUTPUT}" "RC=1 START= DURATION= FRAMES="
 assert_contains "and says why" "${OUTPUT}" "does not start at 0"
 
+echo "scene cuts: the frame RIFE made between two shots is replaced by the last frame before the cut"
+OUTPUT="$(run_with_helpers '
+mkdir -p cuts_out
+for N in 1 2 3 4 5 6 7 8; do echo "frame ${N}" > "$(printf "cuts_out/%08d.png" "${N}")"; done
+printf "%s\n" "[Parsed_metadata_2 @ 0x1] frame:0    pts:0 pts_time:0" "[Parsed_metadata_2 @ 0x1] frame:2    pts:2 pts_time:0.08" "[Parsed_metadata_2 @ 0x1] frame:9    pts:9 pts_time:0.37" > cuts.log
+replacing_scene_cut_frames cuts_out cuts.log
+echo "COUNT=${SCENE_CUTS_COUNT}"; for N in 1 2 3 4 5; do printf "%s|" "$(cat "$(printf "cuts_out/%08d.png" "${N}")")"; done
+replacing_scene_cut_frames cuts_out missing.log; echo "MISSING=${SCENE_CUTS_COUNT}"
+' 2>&1)"
+assert_contains "a cut at original frame 3 (scdet frame:2): output 4 becomes output 3; frame:0 and frames past the end are skipped" "${OUTPUT}" "COUNT=1"
+assert_contains "only the frame between the two shots changes" "${OUTPUT}" "frame 1|frame 2|frame 3|frame 3|frame 5|"
+assert_contains "no scene cut log: nothing is replaced" "${OUTPUT}" "MISSING=0"
+
 echo "merging_streams_mkv keeps the video in sync (mkvmerge replaced by a fake)"
 mkdir -p "${WORK_DIR}/mkvbin"
 cat > "${WORK_DIR}/mkvbin/mkvmerge" <<'EOF'

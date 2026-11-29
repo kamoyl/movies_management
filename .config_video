@@ -114,6 +114,10 @@ safe_remove_dir()
 # level 6 13.5 s and 1314 MB, so extraction is ~35 % faster for ~15 % more space; level 0 is slower
 # again (3.7x the size, the disk becomes the limit). Reading them back takes the same time.
 PNG_COMPRESSION_LEVEL="${PNG_COMPRESSION_LEVEL:-1}"
+# scene cut threshold of ffmpeg's scdet (0-100): at a cut RIFE would morph two different shots into
+# one garbage frame, so that frame is replaced by the last original frame before the cut. Measured
+# on Blade Runner 2099 S1E1 (29 Nov): the default 10 missed the dark cuts (scores 6-8), 5 found them
+SCENE_CUT_THRESHOLD="${SCENE_CUT_THRESHOLD:-5}"
 
 # seconds the chunk summary stays on screen before the next chunk clears it (0 = no pause); a -S
 # service has no screen, so it never pauses there
@@ -1259,6 +1263,36 @@ ffmpeg_feature_checks()
   fi
   }
 
+# detecting_scene_cuts VIDEO_FILE_NAME - starts ffmpeg's scene cut detection of a chunk in the
+# background (SCENE_CUTS_PID; log: LOG/<chunk>_scene_cuts.log), alongside the interpolation
+detecting_scene_cuts()
+{
+  local VIDEO_FILE_NAME="${1}"
+  SCENE_CUTS_LOG="${LOG}/${VIDEO_FILE_NAME}_scene_cuts.log"
+  nice -n 10 ffmpeg -nostdin -hide_banner -loglevel info -i "${VIDEO_FILE_NAME}.mkv" -map 0:v:0 -fps_mode passthrough -vf "scale=640:-2,scdet=threshold=${SCENE_CUT_THRESHOLD},metadata=mode=print:key=lavfi.scd.time" -f null - > "${SCENE_CUTS_LOG}" 2>&1 &
+  SCENE_CUTS_PID=$!
+}
+
+# replacing_scene_cut_frames FRAMES_OUT_DIR SCENE_CUTS_LOG - RIFE (2x) writes original frame N as
+# output 2N-1 and the frame between N and N+1 as output 2N; when frame N+1 starts a new shot
+# (scdet's 0-based "frame:N"), output 2N is replaced by output 2N-1. Sets SCENE_CUTS_COUNT.
+replacing_scene_cut_frames()
+{
+  local FRAMES_OUT_DIR="${1}"
+  local CUTS_LOG="${2}"
+  local CUT_FRAME
+  SCENE_CUTS_COUNT=0
+  for CUT_FRAME in $(grep -o 'frame:[0-9]*' "${CUTS_LOG}" 2> /dev/null | cut -d: -f2)
+  do
+    if [ "${CUT_FRAME}" -lt 1 ] || [ ! -s "$(printf '%s/%08d.png' "${FRAMES_OUT_DIR}" "$((CUT_FRAME * 2))")" ]
+    then
+      continue
+    fi
+    cp -f -- "$(printf '%s/%08d.png' "${FRAMES_OUT_DIR}" "$((CUT_FRAME * 2 - 1))")" "$(printf '%s/%08d.png' "${FRAMES_OUT_DIR}" "$((CUT_FRAME * 2))")"
+    SCENE_CUTS_COUNT=$((SCENE_CUTS_COUNT + 1))
+  done
+}
+
 merging_frames_mkv()
 {
   if [ $# -ne 3 ]
@@ -1627,6 +1661,7 @@ interpolation_video_file()
   # actual process
   tput civis
   extracting_mkv_frames           "${MOVIE_NAME_ARRAY[*]}"            "${TMP_OUT}"    "${TMP}"
+  detecting_scene_cuts            "${MOVIE_NAME_ARRAY[*]}"
   if [[ ${VERBOSE} == yes ]]
   then
     warn "      VERBOSE, so waiting till the end of extracting_mkv_frames function"
@@ -1697,6 +1732,15 @@ interpolation_video_file()
     ERROR_CODE="1"
     failed
   fi
+  # scene cuts are only a quality fix: when their detection fails, the chunk is merged as it is
+  if wait "${SCENE_CUTS_PID}" 2> /dev/null
+  then
+    replacing_scene_cut_frames "${TMP}/${OUT_DIR}/${MOVIE_NAME_ARRAY[*]}_${NCNN_METHOD}_${OUTPUT_FPS_ROUND}" "${SCENE_CUTS_LOG}"
+    inf "    scene cuts: ${MAROON1}${SCENE_CUTS_COUNT}${CYAN} frame(s) between two shots replaced by the last frame before the cut"
+  else
+    warn "    scene cut detection failed (log: ${SCENE_CUTS_LOG}), the chunk is merged without it"
+  fi
+  WAITED_PIDS="${WAITED_PIDS} ${SCENE_CUTS_PID}"
   merging_frames_mkv              "${MOVIE_NAME_ARRAY[*]}"               "${TMP}"          "${TMP_OUT}"
   if [[ ${VERBOSE} == yes ]]
   then
