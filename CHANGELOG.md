@@ -37,6 +37,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Misc
 
+- Replace the RIFE frame at scene cuts with the last frame before the cut ([8689853](https://github.com/kamoyl/movies_management/commit/86898535e905dfae2d2b37a3555bed52da282030) by Kamoyl).
 - Keep only RIFE: remove realsr and the other NCNN methods; fix the PDF tables ([8b1f7f7](https://github.com/kamoyl/movies_management/commit/8b1f7f7b0755a89a3a10832b6db47d231943d142) by Kamoyl).
 - config_syncing: a new copy gets the permissions of its source (synced from get-auditing) ([00c1e71](https://github.com/kamoyl/movies_management/commit/00c1e7111e2d5f0edd250b4148c69e607d28c491) by Kamil Czarnecki).
 - .var_management: accept -o/-O whose parent directories do not exist (readlink -m, synced from get-auditing) ([50441af](https://github.com/kamoyl/movies_management/commit/50441af634040b5a138fef9d924fcc0b8632cf47) by Kamil Czarnecki).
