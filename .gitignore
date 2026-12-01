@@ -25,4 +25,5 @@ var/
 /var
 /download
 .venv/
+.venv.lock
 copilot_sessions
