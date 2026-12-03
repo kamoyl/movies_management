@@ -581,9 +581,16 @@ echo "-S starts a systemd service (sudo, systemd-run and id replaced by fakes)"
 mkdir -p "${WORK_DIR}/servicebin"
 cat > "${WORK_DIR}/servicebin/sudo" <<'EOF'
 #!/usr/bin/env bash
-# fake sudo: -v fails with sudo_denied, other commands run as given (and are recorded)
+# fake sudo: -n true works only with sudo_nopasswd; -v fails with sudo_denied (and is recorded);
+# other commands run as given (and are recorded)
+if [ "$1" = "-n" ] && [ "$2" = "true" ]
+then
+  [ -e sudo_nopasswd ]
+  exit
+fi
 if [ "$1" = "-v" ]
 then
+  echo "sudo -v" >> sudo_v_calls.txt
   if [ -e sudo_denied ]
   then
     exit 1
@@ -626,6 +633,10 @@ OUTPUT="$(PATH="${WORK_DIR}/servicebin:${PATH}" run_with_helpers "${SERVICE_SETU
 assert_contains "-S without sudo stops with 1" "${OUTPUT}" "STATUS=1"
 assert_contains "-S without sudo suggests an interactive run" "${OUTPUT}" "run it interactively (without -S)"
 if [[ ${OUTPUT} == *STARTED* ]]; then fail "-S without sudo starts nothing"; else pass "-S without sudo starts nothing"; fi
+OUTPUT="$(PATH="${WORK_DIR}/servicebin:${PATH}" run_with_helpers "${SERVICE_SETUP}"'; touch sudo_nopasswd; trap '"'"'if [ -e service_args.txt ]; then echo STARTED; fi; if [ -e sudo_v_calls.txt ]; then echo ASKED; fi'"'"' EXIT; starting_as_service' 2>&1)"
+assert_contains "-S with passwordless sudo starts the service" "${OUTPUT}" "STARTED"
+assert_contains "-S with passwordless sudo says so" "${OUTPUT}" "with passwordless sudo"
+if [[ ${OUTPUT} == *ASKED* ]] || [[ ${OUTPUT} == *"may ask for your password"* ]]; then fail "-S with passwordless sudo never asks for the password (no sudo -v)"; else pass "-S with passwordless sudo never asks for the password (no sudo -v)"; fi
 OUTPUT="$(PATH="${WORK_DIR}/servicebin:${PATH}" FAKE_UID=0 run_with_helpers "${SERVICE_SETUP}"'; trap '"'"'echo "ARGS: $(tr "\n" "|" < service_args.txt)"'"'"' EXIT; starting_as_service' 2>&1)"
 assert_contains "-S as root starts the service without sudo" "${OUTPUT}" "ARGS: --quiet|"
 if [[ ${OUTPUT} == *PrivateUsers* ]] || [[ ${OUTPUT} == *CapabilityBoundingSet* ]]; then fail "-S as root keeps root's access to the users' directories"; else pass "-S as root keeps root's access to the users' directories"; fi

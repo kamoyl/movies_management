@@ -118,7 +118,8 @@ $0 -R -i FILE [ -o var ] [ -v ]
     ${LIME}-S${DODGERBLUE1}  silent: runs in the background as a systemd service (system slice, as your user;
           needs root or sudo), so it survives closing the terminal or a logout; prints the unit
           name, its log (all output) and how to follow or stop it. systemctl stop runs the
-          Ctrl+C cleanup. Without root or sudo it exits; run the script interactively then
+          Ctrl+C cleanup. Passwordless sudo (NOPASSWD) starts it without asking, otherwise sudo
+          asks for your password. Without root or sudo it exits; run the script interactively then
       ${LIME}-M${DODGERBLUE1}  with ${LIME}-S${DODGERBLUE1}: MemoryHigh of the service (e.g. 20G or 50%): above it the processes are
             slowed down (memory reclaimed) instead of being killed; no limit by default
     ${LIME}-R${DODGERBLUE1}  report only: writes VAR/<input name>_report.xlsx from all runs of the video in the
@@ -573,8 +574,15 @@ starting_as_service()
       ERROR_CODE="127"
       failed
     fi
-    inf "  -S: starting a system service needs sudo (it may ask for your password)"
-    if ! sudo -v
+    # passwordless sudo (NOPASSWD) first: "sudo -v" asks for the password unless every sudoers
+    # entry of the user is NOPASSWD, so with "(ALL) ALL" next to "(ALL) NOPASSWD: ALL" it always asked
+    if sudo -n true 2> /dev/null
+    then
+      inf "  -S: starting a system service with passwordless sudo"
+    else
+      inf "  -S: starting a system service needs sudo (it may ask for your password)"
+    fi
+    if ! sudo -n true 2> /dev/null && ! sudo -v
     then
       error "  -S needs root or sudo to start a system service; run it interactively (without -S)"
       ERROR_CODE="1"
