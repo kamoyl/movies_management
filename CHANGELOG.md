@@ -37,6 +37,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Misc
 
+- README: newer RIFE models measured, rife-v4.6 stays ([043aa3f](https://github.com/kamoyl/movies_management/commit/043aa3f4ba0613bcc4aa94f60bd9fb1f0d7083e3) by Kamoyl).
 - -S: no password prompt with passwordless sudo ([31fd993](https://github.com/kamoyl/movies_management/commit/31fd99393328e70a0818cb1c960cb2fe022ff347) by Kamoyl).
 - .config synced with get-auditing (report .venv prepared under a lock: .venv.lock, report_venv_preparing); .venv.lock ignored ([bf8c61b](https://github.com/kamoyl/movies_management/commit/bf8c61b211ec520ee19b46e1992ed0324c395349) by Kamil Czarnecki).
 - README: scene cut item names the RIFE model and the measurement method ([5a4a7ef](https://github.com/kamoyl/movies_management/commit/5a4a7ef8483c7de1ac3944aca7874dfffd0a9a3e) by Kamoyl).
