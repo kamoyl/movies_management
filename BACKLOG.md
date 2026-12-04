@@ -14,6 +14,7 @@ Status: **open**, **next** (agreed for a coming session), **proposed** (waits fo
 |---|---|---|---|
 | S26 | After the Fedora 45 upgrade: does the new ffmpeg's `libsvtav1` (and `libx265`) keep HDR10+? Test: a 3 s clip of Blade Runner 2099 S1E1 (Dolby Vision + HDR10 + HDR10+), `mediainfo --Inform='Video;%HDR_Format%'` of a HandBrake and an ffmpeg encode. If yes, see S22 again. Also check that `HandBrakeCLI` still runs | 12-04 | open (after F45) |
 | S27 | Idea: the "new edges" detector of S21 as a quality score per chunk (frames with edges that neither neighbour has) | 11-29 | open |
+| S28 | Idea: the share of the intermediate encode in a chunk's time (from `timeline.csv` of earlier runs) decides whether "skip the intermediate encode" is worth designing (with Planned item 6) | 12-04 | open |
 
 ## Done (recent, for reference)
 
