@@ -13,7 +13,6 @@ Status: **open**, **next** (agreed for a coming session), **proposed** (waits fo
 | # | Item | Noticed | Status |
 |---|---|---|---|
 | S10 | 7 tests fail on a machine without a GPU and the full ffmpeg (GPU probe, `sampling_frames`, VMAF); the same before and after 50441af. Check where a GPU and ffmpeg exist (rig2) or in CI | 11-27 | open |
-| S14 | `-g` help line: add "VMAF scores grain lower, judge by eye" (the grain profile lowers VMAF by design, Done item 46) | 11-28 | proposed |
 | S26 | After the Fedora 45 upgrade: does the new ffmpeg's `libsvtav1` (and `libx265`) keep HDR10+? Test: a 3 s clip of Blade Runner 2099 S1E1 (Dolby Vision + HDR10 + HDR10+), `mediainfo --Inform='Video;%HDR_Format%'` of a HandBrake and an ffmpeg encode. If yes, see S22 again. Also check that `HandBrakeCLI` still runs | 12-04 | open (after F45) |
 | S27 | Idea: the "new edges" detector of S21 as a quality score per chunk (frames with edges that neither neighbour has) | 11-29 | open |
 
@@ -21,6 +20,7 @@ Status: **open**, **next** (agreed for a coming session), **proposed** (waits fo
 
 | # | Item | Noticed | Status |
 |---|---|---|---|
+| S14 | `-g` help line: add "VMAF scores grain lower, judge by eye" (the grain profile lowers VMAF by design, Done item 46) | 11-28 | done 12-04: added to the `-g` help of `movies_encoding` and `interpolation_nncn` |
 | S22 | HandBrake -> ffmpeg for the final encode (same SVT-AV1 library). Without HDR10+ the AV1 video is bit-identical, the ffmpeg crop scan matches on 42 of 47 movies, but ffmpeg drops HDR10+ (AV1 and x265) | 11-29 | done 12-04: HandBrake stays ([README](README.md#why-handbrake-and-not-ffmpeg-for-the-final-encode-measured-29-nov-and-4-dec), Done item 56) |
 | S16 | Old measurement folders in `tmp/` (grain, VMAF): results already in the README | 11-28 | done 12-04 (all of `tmp/` removed, ~1.5 GB) |
 | S24 | `-S` asked for the sudo password despite NOPASSWD (`sudo -v` needs every entry NOPASSWD) | 12-03 | done 31fd993 (Done item 54) |
