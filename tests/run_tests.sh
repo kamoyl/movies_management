@@ -23,6 +23,8 @@ REPO_ROOT=$(dirname "${SCRIPTS_HOME}")
 # work files stay inside the repository (tmp/ is gitignored), named like the scripts' log directories
 mkdir -p "${REPO_ROOT}/tmp"
 WORK_DIR="$(mktemp -d "${REPO_ROOT}/tmp/tmp-run_tests_$(date "+%Y.%m.%d-%H.%M.%S")_XXXX")"
+# tests running the real ffmpeg/ffprobe on generated videos are skipped where they are missing
+if command -v ffmpeg > /dev/null && command -v ffprobe > /dev/null; then HAVE_FFMPEG=yes; else HAVE_FFMPEG=no; fi
 trap 'rm -rf "${WORK_DIR}"' EXIT
 
 PASSED=0
@@ -552,11 +554,16 @@ OUTPUT="$(PATH="${WORK_DIR}/gpubin:${PATH}" run_with_helpers 'NCNN_GPUS=1,2; ech
 assert_contains "the PCI bus of each Vulkan device comes from its UUID" "${OUTPUT}" "PCI: 0 04 1 04 2 06 "
 assert_contains "a ring timeout in the kernel log names the GPU NCNN used on that card" "${OUTPUT}" "HUNG: [1 ]"
 assert_contains "a hung card NCNN does not use is not named" "${OUTPUT}" "HUNG2: []"
-PROBE_SETUP='NCNN_METHOD=rife; rm -rf probe; mkdir -p probe/gpu_probe/in; cd probe || exit 99; TMP=$PWD; LOG=$PWD; touch gpu_probe/in/00000001.png gpu_probe/in/00000002.png'
-OUTPUT="$(PATH="${WORK_DIR}/gpubin:${PATH}" run_with_helpers "${PROBE_SETUP}"'; FAKE_NCNN=ok probing_gpu 2 && echo "OK: pass"; FAKE_NCNN=fail probing_gpu 2 || echo "FAIL: fail"; START=$SECONDS; GPU_PROBE_TIMEOUT_SEC=1 FAKE_NCNN=hang probing_gpu 2 || echo "HANG: fail after $((SECONDS - START))s"' 2>&1)"
-assert_contains "a GPU making the test frames passes its probe" "${OUTPUT}" "OK: pass"
-assert_contains "a GPU reporting a failure fails its probe" "${OUTPUT}" "FAIL: fail"
-assert_contains "a hanging GPU fails its probe after the timeout" "${OUTPUT}" "HANG: fail after 1s"
+if [[ ${HAVE_FFMPEG} == yes ]]
+then
+  PROBE_SETUP='NCNN_METHOD=rife; rm -rf probe; mkdir -p probe/gpu_probe/in; cd probe || exit 99; TMP=$PWD; LOG=$PWD; touch gpu_probe/in/00000001.png gpu_probe/in/00000002.png'
+  OUTPUT="$(PATH="${WORK_DIR}/gpubin:${PATH}" run_with_helpers "${PROBE_SETUP}"'; FAKE_NCNN=ok probing_gpu 2 && echo "OK: pass"; FAKE_NCNN=fail probing_gpu 2 || echo "FAIL: fail"; START=$SECONDS; GPU_PROBE_TIMEOUT_SEC=1 FAKE_NCNN=hang probing_gpu 2 || echo "HANG: fail after $((SECONDS - START))s"' 2>&1)"
+  assert_contains "a GPU making the test frames passes its probe" "${OUTPUT}" "OK: pass"
+  assert_contains "a GPU reporting a failure fails its probe" "${OUTPUT}" "FAIL: fail"
+  assert_contains "a hanging GPU fails its probe after the timeout" "${OUTPUT}" "HANG: fail after 1s"
+else
+  echo "  skipped: probing_gpu (needs the real ffmpeg and ffprobe, not installed)"
+fi
 LOSS_SETUP='for FUNC in using_working_gpus losing_gpu handling_lost_gpu gpu_retry_wait retrying_lost_gpus; do eval "$(sed -n "/^${FUNC}()/,/^  }/p" "'"${REPO_ROOT}"'/interpolation_nncn" "'"${REPO_ROOT}"'/.config")"; done; LOST_GPUS=(); declare -A GPU_LOST_AT_CHUNK; declare -A GPU_LOSS_COUNT; NCNN_GPUS_CONFIGURED=1,2; NCNN_THREADS_CONFIGURED=6:2,3:8; NCNN_GPUS=1,2; NCNN_THREADS=6:2,3:8; GPU_RETRY_AFTER_CHUNKS=2; GPU_RETRY_MAX_CHUNKS=8; GPU_MAX_LOSSES=2; LOG=.; hung_gpus_from_kernel() { echo 1; }; probing_gpu() { [[ " ${PROBE_FAILS} " != *" $1 "* ]]; }'
 OUTPUT="$(run_with_helpers "${LOSS_SETUP}"'; handling_lost_gpu 003 "2026-11-15 10:00"; echo "NOW: ${NCNN_GPUS} -j ${NCNN_THREADS} LOST: ${LOST_GPUS[*]}"' 2>&1)"
 assert_contains "the GPU the kernel named is left out, the chunk goes on on the other" "${OUTPUT}" "NOW: 2 -j 6:3:8 LOST: 1"
@@ -654,11 +661,16 @@ assert_contains "after a run, the report of all runs needs an earlier run" "${OU
 if [[ ${OUTPUT} == *CALLED* ]]; then fail "a single run gets no report of all runs after it"; else pass "a single run gets no report of all runs after it"; fi
 
 echo "sampling_frames (real ffmpeg on a generated video)"
-OUTPUT="$(run_with_helpers 'rm -rf smp; mkdir smp; cd smp || exit 99; ffmpeg -hide_banner -loglevel error -f lavfi -i testsrc2=size=320x240:rate=24 -t 6 -c:v libx264 -g 48 v.mkv; sampling_frames v.mkv 6.000 fa; echo "STATUS=$?"; echo "FILES: $(ls fa | tr "\n" " ")"; sampling_frames v.mkv N/A fb; echo "BAD=$?"' 2>&1)"
-assert_contains "sampling_frames writes 7 evenly spread frames" "${OUTPUT}" "STATUS=0"
-assert_contains "sampling_frames names them like the old analysis (output0001.png first)" "${OUTPUT}" "FILES: output0001.png output0002.png output0003.png output0004.png output0005.png output0006.png output0007.png "
-assert_contains "sampling_frames fails on an unknown duration" "${OUTPUT}" "BAD=1"
+if [[ ${HAVE_FFMPEG} == yes ]]
+then
+  OUTPUT="$(run_with_helpers 'rm -rf smp; mkdir smp; cd smp || exit 99; ffmpeg -hide_banner -loglevel error -f lavfi -i testsrc2=size=320x240:rate=24 -t 6 -c:v libx264 -g 48 v.mkv; sampling_frames v.mkv 6.000 fa; echo "STATUS=$?"; echo "FILES: $(ls fa | tr "\n" " ")"; sampling_frames v.mkv N/A fb; echo "BAD=$?"' 2>&1)"
+  assert_contains "sampling_frames writes 7 evenly spread frames" "${OUTPUT}" "STATUS=0"
+  assert_contains "sampling_frames names them like the old analysis (output0001.png first)" "${OUTPUT}" "FILES: output0001.png output0002.png output0003.png output0004.png output0005.png output0006.png output0007.png "
+  assert_contains "sampling_frames fails on an unknown duration" "${OUTPUT}" "BAD=1"
 
+else
+  echo "  skipped: sampling_frames (needs the real ffmpeg and ffprobe, not installed)"
+fi
 echo "compressing_logs (.config)"
 OUTPUT="$(run_with_helpers 'eval "$(sed -n "/^compressing_logs()/,/^  }/p" "'"${REPO_ROOT}"'/.config")"; rm -rf cmp; mkdir -p cmp/sub; cd cmp || exit 99; echo log > "a b.log"; echo "{}" > v.json; echo old | gzip > c.log.gz; ln -s v.json link.json; compressing_logs * missing.log; echo "STATUS=$?"; echo "LEFT: $(ls | tr "\n" " ")"; echo "READ: $(zcat "a b.log.gz")"' 2>&1)"
 assert_contains "compressing_logs compresses files, skips .gz, symlinks, directories and missing files" "${OUTPUT}" "LEFT: a b.log.gz c.log.gz link.json sub v.json.gz "
@@ -1105,11 +1117,16 @@ assert_status   "the join stops when a part has another encoder (markers without
 assert_contains "the join names the part of another encoder" "${OUTPUT}" "chunk 002 was encoded with x265, not av1"
 
 echo "encoding_source_chunk (-N none: the source chunk goes to the final encode)"
-OUTPUT="$(run_with_helpers 'for FUNC in encoding_source_chunk statistics_row_file saving_statistics_row; do eval "$(sed -n "/^${FUNC}()/,/^  }/p" "'"${REPO_ROOT}"'/interpolation_nncn")"; done; finishing_previous_chunk() { echo PREVIOUS_FINISHED; }; stopping_after_failed_encode() { :; }; starting_part_encoding() { echo "ENCODE: $*"; }; timeline_entry() { :; }; start_time_collecting() { START_TIME=1; }; end_time_collecting() { RUNTIME=5[s]; }; rm -rf none; mkdir none; cd none || exit 99; ffmpeg -hide_banner -loglevel error -f lavfi -i testsrc2=size=160x120:rate=24000/1001 -t 2 -c:v libx264 video_part_minute_004.mkv; WHOLE_MOVIE_NAME_ARRAY=(Film); NCNN_METHOD=none; VIDEO_CODEC=x265; OPTIMIZATION=film; QUALITY_CHECK=yes; TONE_MAPPING_FILTER=old; encoding_source_chunk 004 video_part_minute_004.mkv; echo "FPS=${INPUT_FPS} FRAMES=${INTER_FRAMES_COUNT} TONE=[${TONE_MAPPING_FILTER}] PENDING=${PENDING_CHUNK_ID}"; tr "\n" "|" < video_part_minute_004_none.statistics' 2>&1)"
-assert_contains "the chunk before is finished first (one encode at a time)" "${OUTPUT}" "PREVIOUS_FINISHED"
-assert_contains "the source chunk itself is encoded, -Q compares with it" "${OUTPUT}" "ENCODE: video_part_minute_004.mkv video_part_minute_004_none_source_encoded.mkv video_part_minute_004.mkv"
-assert_contains "VMAF gets the source rate and frame count, no tone mapping" "${OUTPUT}" "FPS=23.976024 FRAMES=48 TONE=[] PENDING=004"
-assert_contains "the saved row has empty NCNN and space columns" "${OUTPUT}" "Film|004~~~~~|~|5[s]|"
+if [[ ${HAVE_FFMPEG} == yes ]]
+then
+  OUTPUT="$(run_with_helpers 'for FUNC in encoding_source_chunk statistics_row_file saving_statistics_row; do eval "$(sed -n "/^${FUNC}()/,/^  }/p" "'"${REPO_ROOT}"'/interpolation_nncn")"; done; finishing_previous_chunk() { echo PREVIOUS_FINISHED; }; stopping_after_failed_encode() { :; }; starting_part_encoding() { echo "ENCODE: $*"; }; timeline_entry() { :; }; start_time_collecting() { START_TIME=1; }; end_time_collecting() { RUNTIME=5[s]; }; rm -rf none; mkdir none; cd none || exit 99; ffmpeg -hide_banner -loglevel error -f lavfi -i testsrc2=size=160x120:rate=24000/1001 -t 2 -c:v libx264 video_part_minute_004.mkv; WHOLE_MOVIE_NAME_ARRAY=(Film); NCNN_METHOD=none; VIDEO_CODEC=x265; OPTIMIZATION=film; QUALITY_CHECK=yes; TONE_MAPPING_FILTER=old; encoding_source_chunk 004 video_part_minute_004.mkv; echo "FPS=${INPUT_FPS} FRAMES=${INTER_FRAMES_COUNT} TONE=[${TONE_MAPPING_FILTER}] PENDING=${PENDING_CHUNK_ID}"; tr "\n" "|" < video_part_minute_004_none.statistics' 2>&1)"
+  assert_contains "the chunk before is finished first (one encode at a time)" "${OUTPUT}" "PREVIOUS_FINISHED"
+  assert_contains "the source chunk itself is encoded, -Q compares with it" "${OUTPUT}" "ENCODE: video_part_minute_004.mkv video_part_minute_004_none_source_encoded.mkv video_part_minute_004.mkv"
+  assert_contains "VMAF gets the source rate and frame count, no tone mapping" "${OUTPUT}" "FPS=23.976024 FRAMES=48 TONE=[] PENDING=004"
+  assert_contains "the saved row has empty NCNN and space columns" "${OUTPUT}" "Film|004~~~~~|~|5[s]|"
+else
+  echo "  skipped: encoding_source_chunk (needs the real ffmpeg and ffprobe, not installed)"
+fi
 
 echo "intermediate_codec_options (ffmpeg replaced by a fake encoder list)"
 mkdir -p "${WORK_DIR}/codecbin"
