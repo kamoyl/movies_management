@@ -1010,6 +1010,8 @@ State over time, Smokin' Aces (4K HDR, 23.976 → 47.952 fps, `-Q -E`), average 
    - Later (the user, 23 Nov): with `-N none` the report still has the GPU charts (busy, VRAM, power, temperature, clock), which then only show idle cards, and the interpolation steps, which stay empty. Leave out the charts and steps that a run does not use, or say in the chart why it shows nothing.
 2. **Predictable deletion of input frames.** Done (Done item 33). Left open: running NCNN without `-v` would need `throttling_ncnn` and the deletion to read the output frames instead of the log; not worth it while the log costs nothing measurable.
 3. **Pipe NCNN output into the merge.** Feed output frames in order into the merging `ffmpeg` (`-f image2pipe`) while NCNN is still running, so the merge overlaps with interpolation.
+   - Final encoder (4 Dec, the user's question): HandBrake cannot read a pipe (measured: `HandBrakeCLI -i /dev/stdin --scan` gives "unrecognized file type", `ffmpeg -i pipe:0` reads the same stream). Streaming the frames straight into the final encode, without the intermediate video, therefore needs `ffmpeg` (`libsvtav1`) for the interpolated parts; its AV1 is bit-identical to HandBrake's when no HDR10+ is involved ([Why HandBrake and not ffmpeg](#why-handbrake-and-not-ffmpeg-for-the-final-encode-measured-29-nov-and-4-dec)), and interpolated frames carry no HDR10+ anyway. HandBrake stays for `-N none` and `movies_encoding`, which read the source.
+   - Measure first: the final AV1 encode is much slower than the lossless intermediate and would run next to NCNN (an x264 merge beside NCNN cost NCNN +77 %, item 4).
 4. **Smaller items:**
    - overlap whole chunks, for example extracting chunk N+1 while chunk N is interpolated (the most complex item). Measured 17 Nov, not worth it for now (agreed threshold: at least 10 % per chunk):
      - in the 4K run (chunks 080–086, ~476 s each) frame extraction already overlaps NCNN; only preparation (~14 s), merging frames (~36 s) and merging streams (~8–12 s) are serial, so the ceiling is ~13 %;
@@ -1031,6 +1033,12 @@ State over time, Smokin' Aces (4K HDR, 23.976 → 47.952 fps, `-Q -E`), average 
    - vs-mlrt (VapourSynth): runs the same RIFE models on 32-bit float RGB frames, with a Vulkan (ncnn) backend usable on the RX580s; frames stay in memory, so the PNG pipeline would change.
 
    Open risk: RIFE was trained on 8-bit SDR images; HDR in PQ encoding has a different brightness distribution, so the quality has to be measured (VMAF, visual check) before it is used.
+
+   HDR metadata after interpolation (4 Dec, the user's question):
+   - static HDR10 (mastering display, MaxCLL) has to be tagged on the processed video again; HandBrake and ffmpeg both keep it then;
+   - HDR10+ (per-frame data) is lost with either encoder: the new frames go through VapourSynth/PNG, which carry no HDR10+, and HandBrake keeps it only when it reads the source ([table](#why-handbrake-and-not-ffmpeg-for-the-final-encode-measured-29-nov-and-4-dec));
+   - the only way back known so far: x265 with `hdr10plus_tool` (extract the source's HDR10+ JSON, give every new frame its neighbour's values, which change per scene only, pass it as `x265-params dhdr10-info=`); for AV1 no such path is known;
+   - VapourSynth can stream frames (`vspipe ... | ffmpeg`), which only `ffmpeg` can take as input (item 3).
 
 7. **Done 22 Nov (Done item 45).** **VMAF model by resolution** (21 Nov): `vmaf_4k_v0.6.1` for videos above 1080p, `vmaf_v0.6.1` otherwise, the model named in the log and the report; an HDR video gets a note that its score is a guide only. VMAF alongside the next encode: measured 22 Nov, 3.8 %, not done (Planned item 4).
 8. **Done 22 Nov (Done item 46).** **Film grain for AV1** (21 Nov): opt-in with `-g` (`film-grain=8:film-grain-denoise=1`): 18–28 % smaller, encode 64–87 % slower at 1080p and 2.8× at 4K, no visible difference. `--nlmeans`/`--lapsharp` stay off; `-a`, `-H` and the tunes removed (Done item 47).
