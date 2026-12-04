@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Misc
 
+- -g help: say that VMAF scores synthetic grain lower (BACKLOG S14) ([0a1354a](https://github.com/kamoyl/movies_management/commit/0a1354af328066a5f1786a9a0f461c29ef76ce12) by Kamoyl).
 - README: Planned item 3 closed (measured, not worth it); hdr10plus_tool not planned ([736da43](https://github.com/kamoyl/movies_management/commit/736da43ecd67149f3cb4327c24d74933ef364e4e) by Kamoyl).
 - README: final encoder and HDR notes for planned items 3 and 6 ([d582846](https://github.com/kamoyl/movies_management/commit/d582846c936a27b56e77098c79f3bb36c1c3bd7b) by Kamoyl).
 - README: HandBrake stays for the final encode (ffmpeg drops HDR10+) ([980d090](https://github.com/kamoyl/movies_management/commit/980d0906dd75c40e972ff5dfd486b31bf2d57802) by Kamoyl).
