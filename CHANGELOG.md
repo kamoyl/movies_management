@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Misc
 
+- BACKLOG S29, S30 measured: RAM at rated speed, power profile ~1 % ([5efb717](https://github.com/kamoyl/movies_management/commit/5efb7173f618e3ee04a0ffb3452b67496bdc5a99) by Kamoyl).
 - BACKLOG S29-S35: performance options outside the scripts ([7440e69](https://github.com/kamoyl/movies_management/commit/7440e69428c7e5a9d70df9d50b5a5ba8dbccbe9a) by Kamoyl).
 - README Planned 12 and 13, BACKLOG S28: three ideas that had no entry ([0f09a8a](https://github.com/kamoyl/movies_management/commit/0f09a8aa8028ea18e216ed4af46ed8cfe4a9c4b4) by Kamoyl).
 - tests: skip the real-ffmpeg tests where ffmpeg is missing (BACKLOG S10) ([a230a27](https://github.com/kamoyl/movies_management/commit/a230a272bb56f44356448238e2e59bf4e21d1ae6) by Kamoyl).
