@@ -19,6 +19,7 @@ Status: **open**, **next** (agreed for a coming session), **proposed** (waits fo
 | S33 | Performance: PGO (profile-guided optimization), LTO, `-march=native` for SVT-AV1/HandBrake (self-built anyway). Hot loops are hand-written SIMD assembly, which PGO does not touch, so expected 0-5 %; matters most with `-N none`. Test: normal vs PGO build, train on one clip, measure another, output must be bit-identical. ffmpeg stays from signed dnf. Check: ~1 session | 12-07 | open |
 | S34 | Performance: newer Mesa/RADV Vulkan driver for rife-ncnn (comes with Fedora 45, see S26): compare NCNN time per chunk before/after. Estimate unknown; check: free with the upgrade | 12-07 | open (after F45) |
 | S35 | Performance: rife-ncnn tile size (`-t`, auto now) on 4K and 1080p frames. Estimate small; check: short benchmark | 12-07 | open |
+| S36 | Is NCNN (RIFE) limited by the GPU core clock? The cards run a mining tune (the user's): core 1179 MHz instead of ~1340 (the last 340 MHz cost almost double the power), memory 2200 instead of 2000 MHz. Safe test (lowering, not raising): the 300 -> 600 4K frame NCNN benchmark at the 900 MHz state vs 1179 MHz. If time scales with clock, 1340 MHz would give up to ~13 % at ~double power - then the user decides; if not, nothing to gain. Estimate: RIFE is convolutions, likely more core-bound than mining; check: ~15 min, root for the sysfs clock state | 12-07 | open |
 
 ## Done (recent, for reference)
 
