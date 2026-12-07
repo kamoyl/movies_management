@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Misc
 
+- BACKLOG S29-S35: performance options outside the scripts ([7440e69](https://github.com/kamoyl/movies_management/commit/7440e69428c7e5a9d70df9d50b5a5ba8dbccbe9a) by Kamoyl).
 - README Planned 12 and 13, BACKLOG S28: three ideas that had no entry ([0f09a8a](https://github.com/kamoyl/movies_management/commit/0f09a8aa8028ea18e216ed4af46ed8cfe4a9c4b4) by Kamoyl).
 - tests: skip the real-ffmpeg tests where ffmpeg is missing (BACKLOG S10) ([a230a27](https://github.com/kamoyl/movies_management/commit/a230a272bb56f44356448238e2e59bf4e21d1ae6) by Kamoyl).
 - -g help: say that VMAF scores synthetic grain lower (BACKLOG S14) ([0a1354a](https://github.com/kamoyl/movies_management/commit/0a1354af328066a5f1786a9a0f461c29ef76ce12) by Kamoyl).
