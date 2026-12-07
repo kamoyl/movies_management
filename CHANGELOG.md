@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Misc
 
+- BACKLOG S31 measured: the RX 580s do not throttle during NCNN ([bd91f78](https://github.com/kamoyl/movies_management/commit/bd91f78ae2b50a7c929afc88a55a70b16ef3d634) by Kamoyl).
 - BACKLOG S29, S30 measured: RAM at rated speed, power profile ~1 % ([5efb717](https://github.com/kamoyl/movies_management/commit/5efb7173f618e3ee04a0ffb3452b67496bdc5a99) by Kamoyl).
 - BACKLOG S29-S35: performance options outside the scripts ([7440e69](https://github.com/kamoyl/movies_management/commit/7440e69428c7e5a9d70df9d50b5a5ba8dbccbe9a) by Kamoyl).
 - README Planned 12 and 13, BACKLOG S28: three ideas that had no entry ([0f09a8a](https://github.com/kamoyl/movies_management/commit/0f09a8aa8028ea18e216ed4af46ed8cfe4a9c4b4) by Kamoyl).
