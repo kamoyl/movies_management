@@ -631,7 +631,9 @@ starting_as_service()
   # -E and Mesa's shader cache; "-": a missing one is skipped. Quoted for spaces in names. Resolved:
   # systemd cannot set up a symlinked one (the default ~/var is a symlink on rig2: the unit failed
   # with "Failed to set up mount namespacing: Permission denied", exit 226).
-  local WRITABLE_PATHS=("${PWD}" "${VAR}" "${VAR_OUT}" "${HOME}/.cache")
+  # The lock of the report's venv (created above by python_venv_preparing) as well: without it the
+  # service could not open it in the read-only repository and skipped the report.
+  local WRITABLE_PATHS=("${PWD}" "${VAR}" "${VAR_OUT}" "${HOME}/.cache" "${SCRIPTS_HOME}/.venv.lock")
   if [[ ${FINAL_ENCODING} == yes ]]
   then
     # the same default as in handbrake_encode_settings (.config_video)
