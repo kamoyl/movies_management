@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Misc
 
+- BACKLOG S42: -T output loses its HDR tags (cause of the bad look found) ([771b648](https://github.com/kamoyl/movies_management/commit/771b64863cc53e05ff045488c885ea015d79797b) by Kamoyl).
 - BACKLOG S42: the user's test titles for -T (Spider-Noir, The Peripheral) ([b867b27](https://github.com/kamoyl/movies_management/commit/b867b274290e4f5a10aaa981fe0a0bed1571e5ad) by Kamoyl).
 - BACKLOG S40: own kernel vs stock Fedora 45 kernel - no measurable difference ([cea42bf](https://github.com/kamoyl/movies_management/commit/cea42bfb79260b2c588a2138b44ea8b895517d6d) by Kamoyl).
 - README: why HDR -> SDR tone mapping cannot be reversed; BACKLOG S38, S39, S42 ([7f6ac54](https://github.com/kamoyl/movies_management/commit/7f6ac54a4add187d08f99f36cae1484ba47e12f0) by Kamoyl).
