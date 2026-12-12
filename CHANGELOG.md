@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Misc
 
+- README: why HDR -> SDR tone mapping cannot be reversed; BACKLOG S38, S39, S42 ([7f6ac54](https://github.com/kamoyl/movies_management/commit/7f6ac54a4add187d08f99f36cae1484ba47e12f0) by Kamoyl).
 - BACKLOG S37: aim clarified - protect the movie being made or already made ([b5ee8d2](https://github.com/kamoyl/movies_management/commit/b5ee8d2d73f7dc996bbe1999c5c96f5aa14fdf94) by Kamoyl).
 - interpolation_nncn -S: the report venv lock is writable in the service (S41) ([e3c90b6](https://github.com/kamoyl/movies_management/commit/e3c90b6f84e48876ecbec82cecb02a49958b6da4) by Kamoyl).
 - BACKLOG: S36 and S34 measured - GPU core clock and Mesa on Fedora 45 ([7443507](https://github.com/kamoyl/movies_management/commit/7443507b6b0412bcfcbecbbeba2d3ac0c0dd7070) by Kamoyl).
