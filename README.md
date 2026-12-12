@@ -614,6 +614,17 @@ ffmpeg -i "peripheral_video_part_minute_045_for_test-conversion.mkv" -vf "libpla
 
 Inverse tone mapping was considered and dropped: it cannot restore highlight and color detail that the SDR master never had, so the result only looks brighter. Keeping an HDR source as HDR (`-T`) is the better path.
 
+Why the HDR -> SDR step cannot simply be reversed, even though the encode (high VMAF) and RIFE hardly change colours (the user's question, 12 Dec). Tone mapping is built to look good, not to be reversible:
+
+- **Highlights are squeezed.** HDR reaches about 1000+ nits, SDR about 100. Everything from roughly 400 to 1000 nits lands in the top few SDR values, so a reverse can only stretch those few values back: banding, no detail.
+- **Colours are squeezed.** Colours outside the SDR range (BT.2020 -> BT.709) are pulled inside it; many different colours become one.
+- **The curve changes per scene.** libplacebo measures each scene's brightness and adapts the curve; those values are not saved.
+- **Fewer steps.** 8-bit SDR has 256 steps per colour, 10-bit HDR 1024; the lost steps cannot come back.
+
+Saving libplacebo's per-scene settings (or using one fixed curve, which is then known exactly) would only give the reverse the right shape, not the lost detail: where several HDR values (e.g. 600, 700 and 800 nits) became one SDR value, there is no way to know which it was. Like a good summary of a book: it reads well, but the book cannot be rebuilt from it.
+
+So HDR output means not leaving HDR: `-T`. It has never been measured, only watched, and looked bad on most HDR videos. Possible causes: RIFE was trained on SDR pictures, or the processed parts lose their HDR colour tags (BT.2020/PQ), so players show them washed out (a fixable bug); see [BACKLOG](BACKLOG.md) S42.
+
 #### VMAF (encoding quality)
 
 ```bash
