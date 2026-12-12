@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Misc
 
+- S26: HDR10+ re-checked on Fedora 45, HandBrake stays ([833df37](https://github.com/kamoyl/movies_management/commit/833df3713e757fd861ec59e98fb1175f3031c536) by Kamoyl).
 - BACKLOG S36: is NCNN limited by the GPU core clock (mining tune)? ([53561e1](https://github.com/kamoyl/movies_management/commit/53561e16c2c3722788ebf0afa72733bb42689969) by Kamoyl).
 - BACKLOG S31 measured: the RX 580s do not throttle during NCNN ([bd91f78](https://github.com/kamoyl/movies_management/commit/bd91f78ae2b50a7c929afc88a55a70b16ef3d634) by Kamoyl).
 - BACKLOG S29, S30 measured: RAM at rated speed, power profile ~1 % ([5efb717](https://github.com/kamoyl/movies_management/commit/5efb7173f618e3ee04a0ffb3452b67496bdc5a99) by Kamoyl).
