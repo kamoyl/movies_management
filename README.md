@@ -456,6 +456,7 @@ ffmpeg uses the same SVT-AV1 library and would make the scripts simpler. It was 
 - Without HDR10+ in the source (Ghost Dog, 4K HDR10) ffmpeg's AV1 video was bit-identical to HandBrake's (`-c:v libsvtav1 -pix_fmt yuv420p10le -crf 22 -preset 5 -svtav1-params tune=0:enable-overlays=0:aq-mode=2`). With HDR10+ (Blade Runner 2099 S1E1, a 3 s clip) only HandBrake's AV1 and x265 kept it.
 - ffmpeg's source (December 2026): `libsvtav1` and `libx265` pass no HDR10+; only `libaom` does, which is many times slower. The development version adds Dolby Vision to `libsvtav1`.
 - The crop scan could be done with ffmpeg `cropdetect` (30 frames, the most common value per side, rounded up to even): the same crop as HandBrake on 42 of 47 movies, the rest one 2-pixel line at an edge.
+- Checked again on 12 Dec after the Fedora 45 upgrade (ffmpeg 9.0.3, SVT-AV1 3.1.2, x265 4.3): unchanged. ffmpeg still drops HDR10+ with both `libsvtav1` and `libx265`; HandBrake (the same 2024 build) still runs and keeps it.
 - Check again when ffmpeg passes HDR10+ to SVT-AV1.
 
 The processed frames of each chunk are encoded into an intermediate video. HandBrake (`movies_encoding`) makes the final encode later. Choose its codec with the `INTERMEDIATE_CODEC` environment variable. The script checks the name and the FFmpeg encoder at start-up: an unknown name exits with `2`, and a missing encoder exits with `127`.

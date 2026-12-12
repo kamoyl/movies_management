@@ -12,7 +12,6 @@ Status: **open**, **next** (agreed for a coming session), **proposed** (waits fo
 
 | # | Item | Noticed | Status |
 |---|---|---|---|
-| S26 | After the Fedora 45 upgrade: does the new ffmpeg's `libsvtav1` (and `libx265`) keep HDR10+? Test: a 3 s clip of Blade Runner 2099 S1E1 (Dolby Vision + HDR10 + HDR10+), `mediainfo --Inform='Video;%HDR_Format%'` of a HandBrake and an ffmpeg encode. If yes, see S22 again. Also check that `HandBrakeCLI` still runs | 12-04 | open (after F45) |
 | S27 | Idea: the "new edges" detector of S21 as a quality score per chunk (frames with edges that neither neighbour has) | 11-29 | open |
 | S28 | Idea: the share of the intermediate encode in a chunk's time (from `timeline.csv` of earlier runs) decides whether "skip the intermediate encode" is worth designing (with Planned item 6) | 12-04 | open |
 | S32 | Performance: newer SVT-AV1 inside the self-built HandBrake (2024 build, SVT-AV1 3.1.2): newer releases may be faster at the same preset; compare speed, size, VMAF on one clip. Estimate unknown; check: ~1 session | 12-07 | open |
@@ -25,6 +24,7 @@ Status: **open**, **next** (agreed for a coming session), **proposed** (waits fo
 
 | # | Item | Noticed | Status |
 |---|---|---|---|
+| S26 | After the Fedora 45 upgrade: does the new ffmpeg's `libsvtav1` (and `libx265`) keep HDR10+? Test: a 3 s clip of Blade Runner 2099 S1E1 (Dolby Vision + HDR10 + HDR10+), `mediainfo --Inform='Video;%HDR_Format%'` of a HandBrake and an ffmpeg encode. If yes, see S22 again. Also check that `HandBrakeCLI` still runs | 12-04 | done 12-12: on F45 (ffmpeg 9.0.3, SVT-AV1 3.1.2, x265 4.3) ffmpeg still drops HDR10+ (AV1 and x265); HandBrakeCLI runs and keeps it -> HandBrake stays (README) |
 | S31 | Performance: RX 580 power/clock profile and throttling during NCNN (`metrics.csv` already has GPU clock, power, temperature). Estimate 0-10 % for NCNN; check: read existing metrics | 12-07 | done 12-07: measured, no throttling - run of 12-05 (S02E08, 4441 samples), while NCNN ran: both cards 100 % busy, clock always 1179 MHz (the highest of their 4 clock states), power median 90/93 W of the 170 W cap, temperature median 61/71 °C, max 72/79 °C. card0 idle refuses sysfs reads ("busy"): it is asleep (D3hot), normal |
 | S29 | Performance: RAM speed - is the XMP/EXPO profile on in the BIOS (`sudo dmidecode -t memory`: configured vs rated speed)? Memory bandwidth is the suspected remaining cause of NCNN slowing next to the encode (Planned item 1). Estimate: could be 5-15 % if it is off; check: 1 command | 12-07 | done 12-07: measured, nothing to gain - all 4 modules (CMK32GX4M2E3200C16, 4x16 GB) run at the rated 3200 MT/s, XMP is on |
 | S30 | Performance: CPU governor and boost (`cpupower frequency-info`, PBO in the BIOS). Estimate 0-5 %; check: 1 command | 12-07 | done 12-07: measured, not worth it - amd-pstate-epp, tuned "balanced" (EPP balance_performance) vs "throughput-performance": 10 s 4K clip, SVT-AV1 preset 5, 2 runs each: 13.69/13.55 s vs 13.51/13.46 s (~1 %, noise), identical output; balanced stays |
