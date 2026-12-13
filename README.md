@@ -297,6 +297,7 @@ cd "/media/download/Good Omens" && interpolation_nncn -R -i "S3E1 - The Finale.m
 
 - The runs are the `tmp-interpolation_nncn_*` directories in `VAR` whose `movie_name` file names the movie; directories from before it (17 Nov) are recognised by the movie's `_report.xlsx` or `_video_packets.csv` in them.
 - A chunk processed in several runs comes from the latest run in which it is complete (it has a `statistics.txt` row); a chunk complete in no run comes from the latest run which has it, for example the last chunk of a stopped run.
+- The runs are told apart by the movie only, not by their options. When the same video is run again with other options (a test of `-T`, `-g`, `-c x265`, ...), each chunk comes from the latest run and the combined report shows that run only, without its options. For such tests use each run's own `TMP/<movie>_report.xlsx` (it stays in its run directory), or give each test its own workspace (`-o`).
 - Only the runs which supply a chunk are used. Their `metrics.csv` samples are combined (a sample of the same time once, e.g. from files appended by hand), with the columns of all runs; rows repeating the header are skipped.
 - Every sheet has a `run` column with the row's run, and the `runs` sheet lists all runs found: used or not, first and last sample, the chunks in the run and those taken from it.
 - `metrics_to_excel.py` does the combining: `metrics_to_excel.py RUN_DIR [RUN_DIR ...] OUTPUT.xlsx`; with one directory the report is the same as before.

@@ -78,7 +78,9 @@ $0 -R -i FILE [ -o var ] [ -v ]
           finished chunks are kept, and the next run resumes them.
           Each run writes TMP/<input name>_report.xlsx (metrics, timeline, statistics, charts); when
           earlier runs of the same video are in the workspace (-o), it also writes the report of
-          all of them together: VAR/<input name>_report.xlsx.
+          all of them together: VAR/<input name>_report.xlsx. It does not tell runs with other
+          options apart (the latest run wins per chunk): for tests of options, use each run's own
+          TMP report, or a separate -o per test.
 
     ${LIME}-i${DODGERBLUE1}  input video (required; MP4 input is converted to MKV), or a Blu-ray folder (with BDMV/):
           its longest playlist is converted to <folder>.mkv first (mkvmerge: chapters, languages)
