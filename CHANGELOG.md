@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Misc
 
+- S45 report note, S43 Ballerina audio at a chunk border explained ([323dd6f](https://github.com/kamoyl/movies_management/commit/323dd6f3ed6296030f2227ce17fd2d97df9e00f0) by Kamoyl).
 - BACKLOG S42: the user's viewing result - container re-tag did not change the look ([5c8245c](https://github.com/kamoyl/movies_management/commit/5c8245ca9e211ea949426317b656327f57836e87) by Kamoyl).
 - BACKLOG S42: -T output loses its HDR tags (cause of the bad look found) ([771b648](https://github.com/kamoyl/movies_management/commit/771b64863cc53e05ff045488c885ea015d79797b) by Kamoyl).
 - BACKLOG S42: the user's test titles for -T (Spider-Noir, The Peripheral) ([b867b27](https://github.com/kamoyl/movies_management/commit/b867b274290e4f5a10aaa981fe0a0bed1571e5ad) by Kamoyl).
