@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Misc
 
+- S42: the user's question whether tone mapping is still needed ([63ff3e1](https://github.com/kamoyl/movies_management/commit/63ff3e109599fb1ce019c147cd9abed0ca4afa66) by Kamoyl).
 - S42: the user confirmed the -T fix by eye (HDR label inside the stream) ([80f9c01](https://github.com/kamoyl/movies_management/commit/80f9c010329ae5458dbbe15d9790389787e8e08c) by Kamoyl).
 - S45 report note, S43 Ballerina audio at a chunk border explained ([323dd6f](https://github.com/kamoyl/movies_management/commit/323dd6f3ed6296030f2227ce17fd2d97df9e00f0) by Kamoyl).
 - BACKLOG S42: the user's viewing result - container re-tag did not change the look ([5c8245c](https://github.com/kamoyl/movies_management/commit/5c8245ca9e211ea949426317b656327f57836e87) by Kamoyl).
