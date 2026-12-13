@@ -287,6 +287,22 @@ assert_contains "SDR: no filter (a previous chunk's filter is cleared)" "${OUTPU
 OUTPUT="$(PATH="${WORK_DIR}/bin:${PATH}" run_with_helpers 'TMP="$PWD/t"; LOG="$PWD/log"; mkdir -p "$TMP" "$LOG"; MOVIE_NAME_ARRAY=(sdr); echo "{\"frames\":[{\"color_space\":\"bt470bg\",\"color_primaries\":null,\"color_transfer\":null}]}" > "$TMP/sdr_mastering_display.json"; converting_hdr2sdr sdr; echo "FILTER=[${TONE_MAPPING_FILTER}]"' 2>&1)"
 assert_contains "untagged SDR (no primaries, no transfer): no filter" "${OUTPUT}" "FILTER=[]"
 if [[ ${OUTPUT} == *"tone mapping"* ]]; then fail "untagged SDR: no tone-mapping message" "${OUTPUT}"; else pass "untagged SDR: no tone-mapping message"; fi
+SHOW_COLOUR='; echo "COLOUR=[${MERGING_COLOUR_OPTIONS[*]}]"; echo "MASTERING=[${MASTERING_DISPLAY_OPTIONS[*]}]"'
+OUTPUT="$(PATH="${WORK_DIR}/bin:${PATH}" run_with_helpers 'TMP="$PWD/t"; LOG="$PWD/log"; mkdir -p "$TMP" "$LOG"; MOVIE_NAME_ARRAY=(sdr); echo "{\"frames\":[{\"color_space\":\"bt470bg\",\"color_primaries\":null,\"color_transfer\":null}]}" > "$TMP/sdr_mastering_display.json"; MERGING_COLOUR_OPTIONS=(stale); converting_hdr2sdr sdr'"${SHOW_COLOUR}" 2>&1)"
+assert_contains "untagged SDR: merged without colour options (as before)" "${OUTPUT}" "COLOUR=[]"
+OUTPUT="$(PATH="${WORK_DIR}/bin:${PATH}" run_with_helpers 'TMP="$PWD/t"; LOG="$PWD/log"; mkdir -p "$TMP" "$LOG"; MOVIE_NAME_ARRAY=(sdr); echo "{\"frames\":[{\"color_space\":\"bt709\",\"color_primaries\":\"bt709\",\"color_transfer\":\"bt709\"}]}" > "$TMP/sdr_mastering_display.json"; converting_hdr2sdr sdr'"${SHOW_COLOUR}" 2>&1)"
+assert_contains "tagged SDR: merged with the source's colour tags (BT.709 matrix, not BT.601)" "${OUTPUT}" "COLOUR=[-color_primaries bt709 -color_trc bt709 -colorspace bt709 -color_range tv]"
+OUTPUT="$(PATH="${WORK_DIR}/bin:${PATH}" run_with_helpers "${HDR_SETUP}"'; converting_hdr2sdr hdr'"${SHOW_COLOUR}" 2>&1)"
+assert_contains "tone-mapped HDR: merged as BT.709" "${OUTPUT}" "COLOUR=[-color_primaries bt709 -color_trc bt709 -colorspace bt709 -color_range tv]"
+assert_contains "tone-mapped HDR: no mastering data" "${OUTPUT}" "MASTERING=[]"
+MASTERING_JSON='{"frames":[{"color_space":"bt2020nc","color_primaries":"bt2020","color_transfer":"smpte2084","side_data_list":[{"side_data_type":"Mastering display metadata","red_x":"35400/50000","red_y":"14600/50000","green_x":"8500/50000","green_y":"39850/50000","blue_x":"6550/50000","blue_y":"2300/50000","white_point_x":"15635/50000","white_point_y":"16450/50000","min_luminance":"50/10000","max_luminance":"10000000/10000"},{"side_data_type":"Content light level metadata","max_content":1000,"max_average":400}]}]}'
+OUTPUT="$(PATH="${WORK_DIR}/bin:${PATH}" run_with_helpers 'TMP="$PWD/t"; LOG="$PWD/log"; mkdir -p "$TMP" "$LOG"; MOVIE_NAME_ARRAY=(hdr); echo '"$(printf '%q' "${MASTERING_JSON}")"' > "$TMP/hdr_mastering_display.json"; TONE_MAPPING=no; converting_hdr2sdr hdr'"${SHOW_COLOUR}" 2>&1)"
+assert_contains "-T: merged with the HDR tags" "${OUTPUT}" "COLOUR=[-color_primaries bt2020 -color_trc smpte2084 -colorspace bt2020nc -color_range tv]"
+assert_contains "-T: mastering display as decimals" "${OUTPUT}" "--set chromaticity-coordinates-red-x=0.708 --set chromaticity-coordinates-red-y=0.292"
+assert_contains "-T: white point and luminance" "${OUTPUT}" "--set white-coordinates-x=0.3127 --set white-coordinates-y=0.329 --set max-luminance=1000 --set min-luminance=0.005"
+assert_contains "-T: content light levels" "${OUTPUT}" "--set max-content-light=1000 --set max-frame-light=400]"
+OUTPUT="$(PATH="${WORK_DIR}/bin:${PATH}" run_with_helpers "${HDR_SETUP}"'; TONE_MAPPING=no; converting_hdr2sdr hdr'"${SHOW_COLOUR}" 2>&1)"
+assert_contains "-T without mastering data: nothing to add" "${OUTPUT}" "MASTERING=[]"
 
 echo "extracting_mkv_frames (ffmpeg replaced by a fake that records its arguments)"
 mkdir -p "${WORK_DIR}/argsbin"
@@ -303,6 +319,8 @@ OUTPUT="$(PATH="${WORK_DIR}/argsbin:${PATH}" run_with_helpers "${EXTRACT_SETUP}"
 assert_contains "SDR: frames are extracted without a filter, PNG level 1" "${OUTPUT}" "-i c.mkv -fps_mode passthrough -compression_level 1 o/in/c/%08d.png"
 OUTPUT="$(PATH="${WORK_DIR}/argsbin:${PATH}" run_with_helpers "${EXTRACT_SETUP}"'; OUT_DIR=out; NCNN_METHOD=rife; OUTPUT_FPS_ROUND=48; OUTPUT_FRAME_RATE=48000/1001; INTERMEDIATE_CODEC_OPTIONS=(-c:v ffv1); merging_frames_mkv c t o; wait; tr "\n" " " < ffmpeg_args.txt' 2>&1)"
 assert_contains "frames are merged at the exact rational rate (not a rounded 47.96)" "${OUTPUT}" "-framerate 48000/1001 -i t/out/c_rife_48/%08d.png"
+OUTPUT="$(PATH="${WORK_DIR}/argsbin:${PATH}" run_with_helpers "${EXTRACT_SETUP}"'; OUT_DIR=out; NCNN_METHOD=rife; OUTPUT_FPS_ROUND=48; OUTPUT_FRAME_RATE=48000/1001; INTERMEDIATE_CODEC_OPTIONS=(-c:v ffv1); MERGING_COLOUR_OPTIONS=(-colorspace bt709); merging_frames_mkv c t o; wait; tr "\n" " " < ffmpeg_args.txt' 2>&1)"
+assert_contains "frames are merged with the colour options" "${OUTPUT}" "-pix_fmt yuv420p10le -colorspace bt709 o/c_rife_48.mkv"
 
 echo "encoding_quality_metric (ffmpeg replaced by a fake that records the filter graph)"
 mkdir -p "${WORK_DIR}/vmafbin"

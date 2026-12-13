@@ -584,15 +584,61 @@ converting_hdr2sdr()
   # reference) with this filter: no separate SDR copy of the chunk is encoded anymore, because
   # that lossless x265 encode took ~2/3 of the stage, while libplacebo itself is fast
   TONE_MAPPING_FILTER=""
+  # Colour tags of the merged frames (merging_frames_mkv). ffmpeg also uses them for the RGB to
+  # YUV conversion: without them the frames were converted with BT.601 and HandBrake labelled the
+  # result BT.709, so saturated colours were off (S42); HandBrake keeps the tags in its output.
+  # An untagged source stays untagged: its frames were read with the same default, as before.
+  MERGING_COLOUR_OPTIONS=()
+  MASTERING_DISPLAY_OPTIONS=()
   # TONE_MAPPING=no comes from interpolation_nncn -T
   if hdr_transfer "${COLOR_TRANSFER}" && [[ ${TONE_MAPPING:-yes} == no ]]
   then
-    warn "  HDR video (${COLOR_TRANSFER}), but tone mapping is switched off (-T): frames are processed as HDR, colours may differ"
+    warn "  HDR video (${COLOR_TRANSFER}), but tone mapping is switched off (-T): frames are processed as HDR"
+    mastering_display_options
   elif hdr_transfer "${COLOR_TRANSFER}"
   then
     inf "  tone mapping (HDR to SDR) is done during frames extraction"
     TONE_MAPPING_FILTER="libplacebo=tonemapping=bt.2390:colorspace=bt709:color_primaries=bt709:color_trc=bt709:format=yuv420p"
+    MERGING_COLOUR_OPTIONS=(-color_primaries bt709 -color_trc bt709 -colorspace bt709 -color_range tv)
+    return 0
   fi
+  if known_colour_tag "${COLOR_SPACE}" && known_colour_tag "${COLOR_PRIMARIES}" && known_colour_tag "${COLOR_TRANSFER}"
+  then
+    MERGING_COLOUR_OPTIONS=(-color_primaries "${COLOR_PRIMARIES}" -color_trc "${COLOR_TRANSFER}" -colorspace "${COLOR_SPACE}" -color_range tv)
+  fi
+  }
+
+# known_colour_tag VALUE - true for a real ffprobe colour tag (not empty, null, unknown, reserved)
+known_colour_tag()
+{
+  [ -n "${1}" ] && [[ ${1} != null ]] && [[ ${1} != unknown ]] && [[ ${1} != reserved ]]
+  }
+
+# Sets MASTERING_DISPLAY_OPTIONS (mkvpropedit --set arguments) from the HDR10 mastering display
+# and content light data of the chunk's first frame (ffprobe side data, fractions like
+# "44564/65536"), so an HDR output (-T) keeps them; HandBrake takes them from the container.
+mastering_display_options()
+{
+  local MASTERING_SETTINGS
+  MASTERING_SETTINGS="$(jq -r '
+    def num: split("/") | if length == 2 then ((.[0] | tonumber) / (.[1] | tonumber)) else (.[0] | tonumber) end;
+    (.frames[0].side_data_list // [])[]
+    | if .side_data_type == "Mastering display metadata" then
+        (if .red_x then
+          "chromaticity-coordinates-red-x=\(.red_x | num)", "chromaticity-coordinates-red-y=\(.red_y | num)",
+          "chromaticity-coordinates-green-x=\(.green_x | num)", "chromaticity-coordinates-green-y=\(.green_y | num)",
+          "chromaticity-coordinates-blue-x=\(.blue_x | num)", "chromaticity-coordinates-blue-y=\(.blue_y | num)",
+          "white-coordinates-x=\(.white_point_x | num)", "white-coordinates-y=\(.white_point_y | num)"
+        else empty end),
+        (if .max_luminance then "max-luminance=\(.max_luminance | num)", "min-luminance=\(.min_luminance | num)" else empty end)
+      elif .side_data_type == "Content light level metadata" and (.max_content // 0) > 0 then
+        "max-content-light=\(.max_content)", "max-frame-light=\(.max_average)"
+      else empty end' "${TMP}/${MOVIE_NAME_ARRAY[*]}_mastering_display.json" 2>/dev/null)"
+  local SETTING
+  while IFS= read -r SETTING
+  do
+    [ -n "${SETTING}" ] && MASTERING_DISPLAY_OPTIONS+=(--set "${SETTING}")
+  done <<< "${MASTERING_SETTINGS}"
   }
 
 # A split at an open-GOP keyframe K (choosing_split_points takes one when no closed GOP is near)
@@ -1313,7 +1359,7 @@ merging_frames_mkv()
   # ffmpeg -y -hide_banner -loglevel error -progress pipe:1 -framerate "${OUTPUT_FRAME_RATE}" -i "${FRAMES_IN_DIR}/${OUT_DIR}/${VIDEO_FILE_NAME}_${NCNN_METHOD}_${OUTPUT_FPS_ROUND}/"%08d.png -pix_fmt yuv420p10le -c:v libx265 -preset medium -crf 0 -x265-params no-open-gop=1:keyint=300:gop-lookahead=12:bframes=6:weightb=1:hme=1:strong-intra-smoothing=0:rect=0:aq-mode=4 "${VIDEO_OUT_DIR}/${VIDEO_FILE_NAME}_${NCNN_METHOD}_${OUTPUT_FPS_ROUND}.mkv" > "${LOG}/${FFMPEG_LOCAL_LOG_FILENAME}.log" 2>&1 & echo "$!" > "${LOG}/${FFMPEG_LOCAL_LOG_FILENAME}.pid"
 
   rm -f -- "${TMP}/${OUT_DIR}/${VIDEO_FILE_NAME}_${NCNN_METHOD}_${OUTPUT_FPS_ROUND}/00000000.png"
-  ffmpeg -y -hide_banner -loglevel error -progress pipe:1 -threads 0 -framerate "${OUTPUT_FRAME_RATE}" -i "${FRAMES_IN_DIR}/${OUT_DIR}/${VIDEO_FILE_NAME}_${NCNN_METHOD}_${OUTPUT_FPS_ROUND}/"%08d.png "${INTERMEDIATE_CODEC_OPTIONS[@]}" -pix_fmt yuv420p10le "${VIDEO_OUT_DIR}/${VIDEO_FILE_NAME}_${NCNN_METHOD}_${OUTPUT_FPS_ROUND}.mkv" > "${LOG}/${FFMPEG_LOCAL_LOG_FILENAME}.log" 2>&1 & echo "$!" > "${LOG}/${FFMPEG_LOCAL_LOG_FILENAME}.pid"
+  ffmpeg -y -hide_banner -loglevel error -progress pipe:1 -threads 0 -framerate "${OUTPUT_FRAME_RATE}" -i "${FRAMES_IN_DIR}/${OUT_DIR}/${VIDEO_FILE_NAME}_${NCNN_METHOD}_${OUTPUT_FPS_ROUND}/"%08d.png "${INTERMEDIATE_CODEC_OPTIONS[@]}" -pix_fmt yuv420p10le "${MERGING_COLOUR_OPTIONS[@]}" "${VIDEO_OUT_DIR}/${VIDEO_FILE_NAME}_${NCNN_METHOD}_${OUTPUT_FPS_ROUND}.mkv" > "${LOG}/${FFMPEG_LOCAL_LOG_FILENAME}.log" 2>&1 & echo "$!" > "${LOG}/${FFMPEG_LOCAL_LOG_FILENAME}.pid"
   # ffmpeg -y -hide_banner -loglevel error -progress pipe:1 -framerate "${OUTPUT_FRAME_RATE}" -i "${FRAMES_IN_DIR}/${OUT_DIR}/${VIDEO_FILE_NAME}_${NCNN_METHOD}_${OUTPUT_FPS_ROUND}/"%08d.png -pix_fmt yuv420p10le -c:v libsvtav1 -preset 5 -crf 0 -svtav1-params lossless=1 "${VIDEO_OUT_DIR}/${VIDEO_FILE_NAME}_${NCNN_METHOD}_${OUTPUT_FPS_ROUND}.mkv" > "${LOG}/${FFMPEG_LOCAL_LOG_FILENAME}.log" 2>&1 & echo "$!" > "${LOG}/${FFMPEG_LOCAL_LOG_FILENAME}.pid"
   
   MERGING_INTERFRAMES_PROCESS_PID=$(cat "${LOG}/${FFMPEG_LOCAL_LOG_FILENAME}.pid")
@@ -1753,6 +1799,12 @@ interpolation_video_file()
   wait_for_step "${MERGING_INTERFRAMES_PROCESS_PID}" "merging processed frames into video (ffmpeg)" "${LOG}/${MOVIE_NAME_ARRAY[*]}_ffmpeg_merging.log"
   waiting_for_chunk_steps
   require_output "${TMP_OUT}/${MOVIE_NAME_ARRAY[*]}_${NCNN_METHOD}_${OUTPUT_FPS_ROUND}.mkv" "merging processed frames into video" "${LOG}/${MOVIE_NAME_ARRAY[*]}_ffmpeg_merging.log"
+  if [ "${#MASTERING_DISPLAY_OPTIONS[@]}" -gt 0 ]
+  then
+    # HDR kept (-T): the mastering display and content light data, which ffmpeg cannot take from PNG frames
+    mkvpropedit "${TMP_OUT}/${MOVIE_NAME_ARRAY[*]}_${NCNN_METHOD}_${OUTPUT_FPS_ROUND}.mkv" --edit track:v1 "${MASTERING_DISPLAY_OPTIONS[@]}" > "${LOG}/${MOVIE_NAME_ARRAY[*]}_mastering_display_tagging.log" 2>&1
+    mkvtoolnix_status "$?" "adding the HDR mastering data to the merged video" "${LOG}/${MOVIE_NAME_ARRAY[*]}_mastering_display_tagging.log"
+  fi
   merging_streams_mkv             "${MOVIE_NAME_ARRAY[*]}"               "${TMP}"          "${TMP_OUT}"
   waiting_for_chunk_steps
   require_output "${MOVIE_NAME_ARRAY[*]}_${NCNN_METHOD}_${OUTPUT_FPS_ROUND}_merged.mkv" "merging streams into processed video" "${LOG}/${MOVIE_NAME_ARRAY[*]}_mkvmerge_merging.log"
