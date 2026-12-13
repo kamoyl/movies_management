@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Misc
 
+- S42 backlog: Ballerina re-encode question ([a5ba649](https://github.com/kamoyl/movies_management/commit/a5ba649044e2324b3d6ff25decf0d3c5ba0ab5b0) by Kamoyl).
 - S42: merge processed frames with the correct colour matrix and tags ([6050f69](https://github.com/kamoyl/movies_management/commit/6050f690168df1675be225513cc4ef0c58f1082b) by Kamoyl).
 - S46: kernel BUG in amdgpu stopped the Ballerina run (reboot needed) ([f8cf19d](https://github.com/kamoyl/movies_management/commit/f8cf19d90a87067dd1f321c658fd854a7fa8f165) by Kamoyl).
 - S42: the user's question whether tone mapping is still needed ([63ff3e1](https://github.com/kamoyl/movies_management/commit/63ff3e109599fb1ce019c147cd9abed0ca4afa66) by Kamoyl).
