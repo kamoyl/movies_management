@@ -1345,9 +1345,14 @@ joining_encoded_parts()
   do
     JOIN_ARGUMENTS+=(+ --no-audio --no-subtitles "${ENCODED_PART}")
   done
+  # the parts are titled with their own names (video_part_minute_001), so the joined movie gets
+  # the source's title, or its file name when the source has none
+  local MOVIE_TITLE
+  MOVIE_TITLE="$(jq -r '.container.properties.title // empty' "${SOURCE_TRACKS_JSON}")"
+  MOVIE_TITLE="${MOVIE_TITLE:-${WHOLE_MOVIE_NAME_ARRAY[*]}}"
   inf "  joining ${YELLOW}${#ENCODED_PARTS[@]}${CYAN} encoded parts into ${YELLOW}${FINAL_VIDEO_FILE}${CYAN}, with audio and subtitles of ${YELLOW}${SOURCE_FILE}"
   # track mode: each part's video continues where the previous part's video ends
-  mkvmerge --append-mode track -o "${FINAL_VIDEO_FILE}" "${JOIN_ARGUMENTS[@]}" "${SOURCE_TRACKS[@]}" "${SOURCE_FILE}" >> "${JOIN_LOG}" 2>&1
+  mkvmerge --append-mode track --title "${MOVIE_TITLE}" -o "${FINAL_VIDEO_FILE}" "${JOIN_ARGUMENTS[@]}" "${SOURCE_TRACKS[@]}" "${SOURCE_FILE}" >> "${JOIN_LOG}" 2>&1
   mkvtoolnix_status "$?" "joining the encoded parts" "${JOIN_LOG}"
   rm -f -- "${SOURCE_TRACKS_JSON}"
   inf "  result: ${YELLOW}${FINAL_VIDEO_FILE}"
