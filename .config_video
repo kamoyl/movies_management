@@ -588,6 +588,8 @@ converting_hdr2sdr()
   # YUV conversion: without them the frames were converted with BT.601 and HandBrake labelled the
   # result BT.709, so saturated colours were off (S42); HandBrake keeps the tags in its output.
   # An untagged source stays untagged: its frames were read with the same default, as before.
+  # The NCNN tools write untagged (8-bit) PNGs, and ffmpeg 9 then ignores -color_primaries and
+  # -color_trc (only -colorspace is applied), so setparams also tags the frames themselves.
   MERGING_COLOUR_OPTIONS=()
   MASTERING_DISPLAY_OPTIONS=()
   # TONE_MAPPING=no comes from interpolation_nncn -T
@@ -599,12 +601,12 @@ converting_hdr2sdr()
   then
     inf "  tone mapping (HDR to SDR) is done during frames extraction"
     TONE_MAPPING_FILTER="libplacebo=tonemapping=bt.2390:colorspace=bt709:color_primaries=bt709:color_trc=bt709:format=yuv420p"
-    MERGING_COLOUR_OPTIONS=(-color_primaries bt709 -color_trc bt709 -colorspace bt709 -color_range tv)
+    MERGING_COLOUR_OPTIONS=(-vf setparams=color_primaries=bt709:color_trc=bt709 -color_primaries bt709 -color_trc bt709 -colorspace bt709 -color_range tv)
     return 0
   fi
   if known_colour_tag "${COLOR_SPACE}" && known_colour_tag "${COLOR_PRIMARIES}" && known_colour_tag "${COLOR_TRANSFER}"
   then
-    MERGING_COLOUR_OPTIONS=(-color_primaries "${COLOR_PRIMARIES}" -color_trc "${COLOR_TRANSFER}" -colorspace "${COLOR_SPACE}" -color_range tv)
+    MERGING_COLOUR_OPTIONS=(-vf "setparams=color_primaries=${COLOR_PRIMARIES}:color_trc=${COLOR_TRANSFER}" -color_primaries "${COLOR_PRIMARIES}" -color_trc "${COLOR_TRANSFER}" -colorspace "${COLOR_SPACE}" -color_range tv)
   fi
   }
 
