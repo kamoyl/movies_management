@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Misc
 
+- S47: the joined movie gets the source's title, not the first part's ([2637652](https://github.com/kamoyl/movies_management/commit/26376526485735a1a0b04dddeea3b68ad91e1942) by Kamoyl).
 - S42: tag the merged frames themselves (setparams), -T is HDR10 now ([d96ffe3](https://github.com/kamoyl/movies_management/commit/d96ffe33f412fd1ab3d7a6c20d57f9263928fa86) by Kamoyl).
 - S42 backlog: agreed Ballerina re-run plan ([ae3faee](https://github.com/kamoyl/movies_management/commit/ae3faee8d79e69f13f2e8ffae42608d78732f4f7) by Kamoyl).
 - S42 backlog: Ballerina re-encode question ([a5ba649](https://github.com/kamoyl/movies_management/commit/a5ba649044e2324b3d6ff25decf0d3c5ba0ab5b0) by Kamoyl).
