@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Misc
 
+- BACKLOG: S48 shared part names, S49 no free-space check ([10de0b8](https://github.com/kamoyl/movies_management/commit/10de0b8e7c9cce70e383d2afd98c64e381f7e303) by Kamoyl).
 - S42: an HDR video stays HDR by default; -t tone-maps to SDR ([ab4adbe](https://github.com/kamoyl/movies_management/commit/ab4adbe247aee287f30414717df3d6862beba87b) by Kamoyl).
 - BACKLOG: S42 -T verdict, grain analysis and -g test ([7e5fbca](https://github.com/kamoyl/movies_management/commit/7e5fbca7b8e9b75b0e44c3ffd603c1b44250de99) by Kamoyl).
 - S47: the joined movie gets the source's title, not the first part's ([2637652](https://github.com/kamoyl/movies_management/commit/26376526485735a1a0b04dddeea3b68ad91e1942) by Kamoyl).
