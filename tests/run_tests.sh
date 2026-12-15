@@ -132,7 +132,7 @@ OUTPUT="$(TERM=dumb bash "${REPO_ROOT}/interpolation_nncn" -h 2>&1)"
 assert_contains "interpolation_nncn -h documents -F (fresh start, resume by default)" "${OUTPUT}" "-F  fresh start: by default a run resumes"
 assert_contains "interpolation_nncn -h keeps -r (the default)" "${OUTPUT}" "-r  resume (the default"
 assert_not_contains "interpolation_nncn -h lists only the methods it supports" "${OUTPUT}" "realsr"
-assert_contains "interpolation_nncn -h documents -T (no tone mapping)" "${OUTPUT}" "-T  no tone mapping"
+assert_contains "interpolation_nncn -h documents -t (tone mapping)" "${OUTPUT}" "-t  tone mapping"
 mkdir -p "${WORK_DIR}/cli" && echo x > "${WORK_DIR}/cli/x.mkv"
 OUTPUT="$(cd "${WORK_DIR}/cli" && TERM=dumb bash "${REPO_ROOT}/interpolation_nncn" -i x.mkv -o "${WORK_DIR}/cli/v" -F -r 2>&1)"; STATUS=$?
 assert_status   "interpolation_nncn -F with -r stops with 2" 2 "${STATUS}"
@@ -149,8 +149,11 @@ assert_contains "interpolation_nncn -N none without -E says why" "${OUTPUT}" "-N
 OUTPUT="$(cd "${WORK_DIR}/cli" && TERM=dumb bash "${REPO_ROOT}/interpolation_nncn" -i x.mkv -o "${WORK_DIR}/cli/v" -N realsr 2>&1)"; STATUS=$?
 assert_status   "interpolation_nncn rejects the removed -N realsr with 2" 2 "${STATUS}"
 assert_contains "interpolation_nncn -N realsr says what is supported" "${OUTPUT}" "supported: rife, none"
-OUTPUT="$(cd "${WORK_DIR}/cli" && TERM=dumb bash "${REPO_ROOT}/interpolation_nncn" -i x.mkv -o "${WORK_DIR}/cli/v" -N none -E -T 2>&1)"; STATUS=$?
-assert_status   "interpolation_nncn -N none with -T stops with 2" 2 "${STATUS}"
+OUTPUT="$(cd "${WORK_DIR}/cli" && TERM=dumb bash "${REPO_ROOT}/interpolation_nncn" -i x.mkv -o "${WORK_DIR}/cli/v" -N none -E -t 2>&1)"; STATUS=$?
+assert_status   "interpolation_nncn -N none with -t stops with 2" 2 "${STATUS}"
+OUTPUT="$(cd "${WORK_DIR}/cli" && TERM=dumb bash "${REPO_ROOT}/interpolation_nncn" -i x.mkv -o "${WORK_DIR}/cli/v" -E -T 2>&1)"; STATUS=$?
+assert_status   "interpolation_nncn -T (old option) stops with 2" 2 "${STATUS}"
+assert_contains "interpolation_nncn -T points to -t" "${OUTPUT}" "use -t to tone-map"
 OUTPUT="$(cd "${WORK_DIR}/cli" && TERM=dumb bash "${REPO_ROOT}/interpolation_nncn" -i x.mkv -o "${WORK_DIR}/cli/v" -c x265 2>&1)"; STATUS=$?
 assert_status   "interpolation_nncn -c without -E stops with 2" 2 "${STATUS}"
 assert_contains "interpolation_nncn -c without -E says why" "${OUTPUT}" "-c chooses the encoder of the final encode, so it needs -E"
@@ -273,15 +276,15 @@ assert_contains "and says why" "${OUTPUT}" "not enough space"
 echo "converting_hdr2sdr (only decides; tone mapping is done by the frames extraction)"
 HDR_SETUP='TMP="$PWD/t"; LOG="$PWD/log"; mkdir -p "$TMP" "$LOG"; MOVIE_NAME_ARRAY=(hdr); echo x > hdr.mkv
 echo "{\"frames\":[{\"color_space\":\"bt2020nc\",\"color_primaries\":\"bt2020\",\"color_transfer\":\"smpte2084\"}]}" > "$TMP/hdr_mastering_display.json"'
-OUTPUT="$(PATH="${WORK_DIR}/bin:${PATH}" run_with_helpers "${HDR_SETUP}"'; TONE_MAPPING=no; converting_hdr2sdr hdr; echo "FILTER=[${TONE_MAPPING_FILTER}]"' 2>&1)"; STATUS=$?
-assert_status   "-T: HDR is left as it is" 0 "${STATUS}"
-assert_contains "-T: warns that tone mapping is off" "${OUTPUT}" "tone mapping is switched off"
-assert_contains "-T: no tone-mapping filter" "${OUTPUT}" "FILTER=[]"
-OUTPUT="$(PATH="${WORK_DIR}/bin:${PATH}" run_with_helpers "${HDR_SETUP}"'; converting_hdr2sdr hdr; echo "FILTER=[${TONE_MAPPING_FILTER}]"; ls *.mkv | tr "\n" " "; if [ -L hdr.mkv ]; then echo "LINKED"; fi' 2>&1)"; STATUS=$?
-assert_status   "default: HDR is detected" 0 "${STATUS}"
-assert_contains "default: libplacebo filter is set" "${OUTPUT}" "FILTER=[libplacebo=tonemapping=bt.2390:"
-assert_contains "default: no _sdr/_hdr copies are made" "${OUTPUT}" "hdr.mkv "
-if [[ ${OUTPUT} == *_sdr.mkv* || ${OUTPUT} == *_hdr.mkv* || ${OUTPUT} == *LINKED* ]]; then fail "default: chunk is left untouched" "${OUTPUT}"; else pass "default: chunk is left untouched"; fi
+OUTPUT="$(PATH="${WORK_DIR}/bin:${PATH}" run_with_helpers "${HDR_SETUP}"'; unset TONE_MAPPING; converting_hdr2sdr hdr; echo "FILTER=[${TONE_MAPPING_FILTER}]"' 2>&1)"; STATUS=$?
+assert_status   "default: HDR is left as it is" 0 "${STATUS}"
+assert_contains "default: says HDR is kept" "${OUTPUT}" "frames are processed as HDR"
+assert_contains "default: no tone-mapping filter" "${OUTPUT}" "FILTER=[]"
+OUTPUT="$(PATH="${WORK_DIR}/bin:${PATH}" run_with_helpers "${HDR_SETUP}"'; TONE_MAPPING=yes; converting_hdr2sdr hdr; echo "FILTER=[${TONE_MAPPING_FILTER}]"; ls *.mkv | tr "\n" " "; if [ -L hdr.mkv ]; then echo "LINKED"; fi' 2>&1)"; STATUS=$?
+assert_status   "-t: HDR is detected" 0 "${STATUS}"
+assert_contains "-t: libplacebo filter is set" "${OUTPUT}" "FILTER=[libplacebo=tonemapping=bt.2390:"
+assert_contains "-t: no _sdr/_hdr copies are made" "${OUTPUT}" "hdr.mkv "
+if [[ ${OUTPUT} == *_sdr.mkv* || ${OUTPUT} == *_hdr.mkv* || ${OUTPUT} == *LINKED* ]]; then fail "-t: chunk is left untouched" "${OUTPUT}"; else pass "-t: chunk is left untouched"; fi
 OUTPUT="$(PATH="${WORK_DIR}/bin:${PATH}" run_with_helpers 'TMP="$PWD/t"; LOG="$PWD/log"; mkdir -p "$TMP" "$LOG"; MOVIE_NAME_ARRAY=(sdr); echo "{\"frames\":[{\"color_primaries\":\"bt709\"}]}" > "$TMP/sdr_mastering_display.json"; TONE_MAPPING_FILTER=stale; converting_hdr2sdr sdr; echo "FILTER=[${TONE_MAPPING_FILTER}]"' 2>&1)"
 assert_contains "SDR: no filter (a previous chunk's filter is cleared)" "${OUTPUT}" "FILTER=[]"
 OUTPUT="$(PATH="${WORK_DIR}/bin:${PATH}" run_with_helpers 'TMP="$PWD/t"; LOG="$PWD/log"; mkdir -p "$TMP" "$LOG"; MOVIE_NAME_ARRAY=(sdr); echo "{\"frames\":[{\"color_space\":\"bt470bg\",\"color_primaries\":null,\"color_transfer\":null}]}" > "$TMP/sdr_mastering_display.json"; converting_hdr2sdr sdr; echo "FILTER=[${TONE_MAPPING_FILTER}]"' 2>&1)"
@@ -292,17 +295,17 @@ OUTPUT="$(PATH="${WORK_DIR}/bin:${PATH}" run_with_helpers 'TMP="$PWD/t"; LOG="$P
 assert_contains "untagged SDR: merged without colour options (as before)" "${OUTPUT}" "COLOUR=[]"
 OUTPUT="$(PATH="${WORK_DIR}/bin:${PATH}" run_with_helpers 'TMP="$PWD/t"; LOG="$PWD/log"; mkdir -p "$TMP" "$LOG"; MOVIE_NAME_ARRAY=(sdr); echo "{\"frames\":[{\"color_space\":\"bt709\",\"color_primaries\":\"bt709\",\"color_transfer\":\"bt709\"}]}" > "$TMP/sdr_mastering_display.json"; converting_hdr2sdr sdr'"${SHOW_COLOUR}" 2>&1)"
 assert_contains "tagged SDR: merged with the source's colour tags (BT.709 matrix, not BT.601)" "${OUTPUT}" "COLOUR=[-vf setparams=color_primaries=bt709:color_trc=bt709 -color_primaries bt709 -color_trc bt709 -colorspace bt709 -color_range tv]"
-OUTPUT="$(PATH="${WORK_DIR}/bin:${PATH}" run_with_helpers "${HDR_SETUP}"'; converting_hdr2sdr hdr'"${SHOW_COLOUR}" 2>&1)"
+OUTPUT="$(PATH="${WORK_DIR}/bin:${PATH}" run_with_helpers "${HDR_SETUP}"'; TONE_MAPPING=yes; converting_hdr2sdr hdr'"${SHOW_COLOUR}" 2>&1)"
 assert_contains "tone-mapped HDR: merged as BT.709" "${OUTPUT}" "COLOUR=[-vf setparams=color_primaries=bt709:color_trc=bt709 -color_primaries bt709 -color_trc bt709 -colorspace bt709 -color_range tv]"
 assert_contains "tone-mapped HDR: no mastering data" "${OUTPUT}" "MASTERING=[]"
 MASTERING_JSON='{"frames":[{"color_space":"bt2020nc","color_primaries":"bt2020","color_transfer":"smpte2084","side_data_list":[{"side_data_type":"Mastering display metadata","red_x":"35400/50000","red_y":"14600/50000","green_x":"8500/50000","green_y":"39850/50000","blue_x":"6550/50000","blue_y":"2300/50000","white_point_x":"15635/50000","white_point_y":"16450/50000","min_luminance":"50/10000","max_luminance":"10000000/10000"},{"side_data_type":"Content light level metadata","max_content":1000,"max_average":400}]}]}'
 OUTPUT="$(PATH="${WORK_DIR}/bin:${PATH}" run_with_helpers 'TMP="$PWD/t"; LOG="$PWD/log"; mkdir -p "$TMP" "$LOG"; MOVIE_NAME_ARRAY=(hdr); echo '"$(printf '%q' "${MASTERING_JSON}")"' > "$TMP/hdr_mastering_display.json"; TONE_MAPPING=no; converting_hdr2sdr hdr'"${SHOW_COLOUR}" 2>&1)"
-assert_contains "-T: merged with the HDR tags" "${OUTPUT}" "COLOUR=[-vf setparams=color_primaries=bt2020:color_trc=smpte2084 -color_primaries bt2020 -color_trc smpte2084 -colorspace bt2020nc -color_range tv]"
-assert_contains "-T: mastering display as decimals" "${OUTPUT}" "--set chromaticity-coordinates-red-x=0.708 --set chromaticity-coordinates-red-y=0.292"
-assert_contains "-T: white point and luminance" "${OUTPUT}" "--set white-coordinates-x=0.3127 --set white-coordinates-y=0.329 --set max-luminance=1000 --set min-luminance=0.005"
-assert_contains "-T: content light levels" "${OUTPUT}" "--set max-content-light=1000 --set max-frame-light=400]"
+assert_contains "HDR kept: merged with the HDR tags" "${OUTPUT}" "COLOUR=[-vf setparams=color_primaries=bt2020:color_trc=smpte2084 -color_primaries bt2020 -color_trc smpte2084 -colorspace bt2020nc -color_range tv]"
+assert_contains "HDR kept: mastering display as decimals" "${OUTPUT}" "--set chromaticity-coordinates-red-x=0.708 --set chromaticity-coordinates-red-y=0.292"
+assert_contains "HDR kept: white point and luminance" "${OUTPUT}" "--set white-coordinates-x=0.3127 --set white-coordinates-y=0.329 --set max-luminance=1000 --set min-luminance=0.005"
+assert_contains "HDR kept: content light levels" "${OUTPUT}" "--set max-content-light=1000 --set max-frame-light=400]"
 OUTPUT="$(PATH="${WORK_DIR}/bin:${PATH}" run_with_helpers "${HDR_SETUP}"'; TONE_MAPPING=no; converting_hdr2sdr hdr'"${SHOW_COLOUR}" 2>&1)"
-assert_contains "-T without mastering data: nothing to add" "${OUTPUT}" "MASTERING=[]"
+assert_contains "HDR kept without mastering data: nothing to add" "${OUTPUT}" "MASTERING=[]"
 
 echo "extracting_mkv_frames (ffmpeg replaced by a fake that records its arguments)"
 mkdir -p "${WORK_DIR}/argsbin"
@@ -1183,9 +1186,9 @@ chmod +x "${WORK_DIR}/featurebin/ffmpeg" "${WORK_DIR}/featurebin/ffprobe"
 PATH="${WORK_DIR}/featurebin:${PATH}" run_with_helpers 'TONE_MAPPING=yes; ffmpeg_feature_checks hdr.mkv' > /dev/null 2>&1
 assert_status   "HDR without libplacebo exits 127" 127 $?
 OUTPUT="$(PATH="${WORK_DIR}/featurebin:${PATH}" run_with_helpers 'TONE_MAPPING=yes; ffmpeg_feature_checks hdr.mkv' 2>&1)"
-assert_contains "error suggests -T" "${OUTPUT}" "use -T"
+assert_contains "error suggests leaving out -t" "${OUTPUT}" "leave out -t"
 PATH="${WORK_DIR}/featurebin:${PATH}" run_with_helpers 'TONE_MAPPING=no; ffmpeg_feature_checks hdr.mkv' > /dev/null 2>&1
-assert_status   "HDR with -T needs no libplacebo" 0 $?
+assert_status   "HDR without -t needs no libplacebo" 0 $?
 PATH="${WORK_DIR}/featurebin:${PATH}" run_with_helpers 'TONE_MAPPING=yes; ffmpeg_feature_checks sdr.mkv' > /dev/null 2>&1
 assert_status   "SDR needs no libplacebo" 0 $?
 PATH="${WORK_DIR}/featurebin:${PATH}" run_with_helpers 'TONE_MAPPING=yes; ffmpeg_feature_checks untagged.mkv' > /dev/null 2>&1
@@ -1260,7 +1263,7 @@ cp -R "${REPO_ROOT}/documenting" "${REPO_ROOT}/.config" "${REPO_ROOT}/.config_vi
 GENERATED="$("${DOC_DIR}/documenting" -g 2> /dev/null)"
 assert_status "generating the facts succeeds" 0 $?
 if [ "$(grep -c '^\\texttt{-' "${GENERATED}/options.tex" 2> /dev/null)" -ge 10 ]; then pass "every option of -h is a table row"; else fail "every option of -h is a table row"; fi
-assert_contains "a method continued on the next line is one row, without a link when it has none" "$(cat "${GENERATED}/methods.tex" 2> /dev/null)" 'an HDR video stays HDR (-T is not needed) &  \\'
+assert_contains "a method continued on the next line is one row, without a link when it has none" "$(cat "${GENERATED}/methods.tex" 2> /dev/null)" 'an HDR video stays HDR (-t cannot be used) &  \\'
 assert_not_contains "the codecs of -c are not methods" "$(cat "${GENERATED}/methods.tex" 2> /dev/null)" 'texttt{av1}'
 assert_contains "the sub-options (-c, -g, -M) are rows too" "$(grep -c 'texttt{-[cgM]}' "${GENERATED}/options.tex" 2> /dev/null)" "3"
 assert_contains "-S tells which settings reach the service" "$(cat "${GENERATED}/settings.tex" 2> /dev/null)" 'PNG\_COMPRESSION\_LEVEL}\newline{\scriptsize .config\_video} & \texttt{1} & yes'

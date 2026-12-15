@@ -53,14 +53,14 @@ usage()
   fi
 echo "
 ${CYAN}Usage:${BRIGHT}${WHITE}
-$0 -i FILE [ -N ncnn ] [ -o var ] [ -O var_out ] [ -s XXX ] [ -F ] [ -T ] [ -k ] [ -Q ] [ -E [ -c codec ] [ -g ] ] [ -S [ -M size ] ] [ -v ] [ -h ]
+$0 -i FILE [ -N ncnn ] [ -o var ] [ -O var_out ] [ -s XXX ] [ -F ] [ -t ] [ -k ] [ -Q ] [ -E [ -c codec ] [ -g ] ] [ -S [ -M size ] ] [ -v ] [ -h ]
 $0 -R -i FILE [ -o var ] [ -v ]
 
     ${NORMAL}${CYAN}Description: processes a video with a neural network (NCNN/Vulkan) tool, in chunks of about 60 seconds:
             1. converts MP4 or a Blu-ray folder to MKV when needed, then splits it into chunks at keyframes starting
                a closed GOP (50-70 s), so no frame is lost at a split
                (a video of up to 90 seconds is not split: it is processed as one chunk, 001)
-            2. tone-maps HDR to SDR when needed (unless -T)
+            2. tone-maps HDR to SDR only with -t (by default an HDR video stays HDR)
             3. extracts audio/subtitle streams and video frames
             4. processes frames with the selected NCNN method
             5. merges frames back into video and re-attaches the streams
@@ -89,7 +89,7 @@ $0 -R -i FILE [ -o var ] [ -v ]
     ${LIME}-N${DODGERBLUE1}  NCNN/Vulkan method (default: ${CYAN}rife${DODGERBLUE1}); supported by this script:
                      ${ORANGERED1}rife        ${DARKCYAN}- Real-Time Intermediate Flow Estimation (frame interpolation)    ${DEEPPINK1}(https://github.com/nihui/rife-ncnn-vulkan)
                      ${ORANGERED1}none        ${DARKCYAN}- no NCNN processing: each source chunk is only encoded (needs -E); steps 2-5 are
-                                   skipped, no GPU is used, an HDR video stays HDR (-T is not needed)
+                                   skipped, no GPU is used, an HDR video stays HDR (-t cannot be used)
     ${LIME}-o${DODGERBLUE1}  workspace root for temporary files and logs
           (default directory is: ${CYAN}${HOME}/var${DODGERBLUE1}; TMP and LOG are created inside it for every run)
     ${LIME}-O${DODGERBLUE1}  separate root for extracted and processed frame data (performance of IOPs is crucial)
@@ -99,8 +99,8 @@ $0 -R -i FILE [ -o var ] [ -v ]
           run of the same movie and method in this directory; ${LIME}-F${DODGERBLUE1} removes those results (with ${LIME}-s${DODGERBLUE1}:
           from that chunk on) and processes the movie again
     ${LIME}-r${DODGERBLUE1}  resume (the default; still accepted, cannot be combined with ${LIME}-F${DODGERBLUE1})
-    ${LIME}-T${DODGERBLUE1}  no tone mapping: an HDR video is processed as HDR, without conversion to SDR
-          (colours of the processed frames may differ; a warning is shown)
+    ${LIME}-t${DODGERBLUE1}  tone mapping: an HDR video is converted to SDR before processing (needs libplacebo);
+          by default an HDR video is processed as HDR (BT.2020/PQ and HDR10 data kept)
     ${LIME}-k${DODGERBLUE1}  keep intermediate files of finished chunks (the frames-only video in ${LIME}-O${DODGERBLUE1} and the
           chunk's frame directories); by default they are removed once the chunk is done
     ${LIME}-Q${DODGERBLUE1}  calculate VMAF (quality check) for each processed chunk (in the background, alongside the next chunk);
@@ -195,7 +195,7 @@ reporting_only()
 {
   local MOVIE_NAME="${FILE_NAME}"
   local REPORT_STATUS="0"
-  if [[ ${SILENT} == yes ]] || [[ ${QUALITY_CHECK} == yes ]] || [[ ${FINAL_ENCODING} == yes ]] || [[ ${FRESH_START} == yes ]] || [[ ${RESUME_OPTION} == yes ]] || [[ ${TONE_MAPPING} == no ]] || [[ ${KEEP_INTERMEDIATES} == yes ]] || [[ ${GRAIN} == yes ]] || [ -n "${N}" ] || [ -n "${O}" ] || [ -n "${s}" ] || [ -n "${MEMORY_HIGH}" ] || [ -n "${BLURAY_PLAYLIST}" ] || [ -n "${VIDEO_CODEC}" ]
+  if [[ ${SILENT} == yes ]] || [[ ${QUALITY_CHECK} == yes ]] || [[ ${FINAL_ENCODING} == yes ]] || [[ ${FRESH_START} == yes ]] || [[ ${RESUME_OPTION} == yes ]] || [[ ${TONE_MAPPING} == yes ]] || [[ ${KEEP_INTERMEDIATES} == yes ]] || [[ ${GRAIN} == yes ]] || [ -n "${N}" ] || [ -n "${O}" ] || [ -n "${s}" ] || [ -n "${MEMORY_HIGH}" ] || [ -n "${BLURAY_PLAYLIST}" ] || [ -n "${VIDEO_CODEC}" ]
   then
     error "  -R (report only) takes only -i, -o and -v"
     removing_report_only_dirs
@@ -240,7 +240,7 @@ QUALITY_CHECK=no
 RESUME=yes
 RESUME_OPTION=no
 FRESH_START=no
-TONE_MAPPING=yes
+TONE_MAPPING=no
 KEEP_INTERMEDIATES=no
 FINAL_ENCODING=no
 GRAIN=no
@@ -248,7 +248,7 @@ MEMORY_HIGH=""
 REPORT_ONLY=no
 BLURAY_PLAYLIST=""
 VIDEO_CODEC=""
-while getopts ":o:O:i:N:s:M:P:c:rFTkvShQEgR" ARG
+while getopts ":o:O:i:N:s:M:P:c:rFtTkvShQEgR" ARG
 do
   case "${ARG}" in
         i)
@@ -296,8 +296,12 @@ do
             FRESH_START=yes
             RESUME=no
             ;;
+        t)
+            TONE_MAPPING=yes
+            ;;
         T)
-            TONE_MAPPING=no
+            printf 'Option -T is gone: an HDR video stays HDR by default now; use -t to tone-map it to SDR.\n' >&2
+            exit 2
             ;;
         k)
             KEEP_INTERMEDIATES=yes
@@ -459,9 +463,9 @@ then
     ERROR_CODE="2"
     failed
   fi
-  if [[ ${TONE_MAPPING} == no ]]
+  if [[ ${TONE_MAPPING} == yes ]]
   then
-    error "  -T is for the NCNN processing; -N none does not tone-map, an HDR video stays HDR"
+    error "  -t is for the NCNN processing; -N none does not tone-map, an HDR video stays HDR"
     ERROR_CODE="2"
     failed
   fi
@@ -1449,7 +1453,7 @@ then
   choosing_vmaf_model "${WHOLE_MOVIE_NAME_ARRAY[*]}.mkv"
   VMAF_COLUMN="VMAF [mean, ${VMAF_MODEL_NAME}]"
   inf "  VMAF model: ${YELLOW}${VMAF_MODEL_NAME}${CYAN} (${VMAF_MODEL})"
-  # with NCNN the reference is tone-mapped to SDR like the frames, without (-N none, -T) it stays HDR
+  # with NCNN the reference is tone-mapped to SDR like the frames, without (-N none, no -t) it stays HDR
   if [[ ${VMAF_VIDEO_HDR} == yes ]] && { [[ ${NCNN_METHOD} == none ]] || [[ ${TONE_MAPPING} == no ]]; }
   then
     warn "  HDR video compared as HDR: the VMAF models are trained on SDR, so its scores are a guide only (fine for comparing parts or runs, not as an absolute grade)"

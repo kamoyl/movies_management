@@ -592,10 +592,10 @@ converting_hdr2sdr()
   # -color_trc (only -colorspace is applied), so setparams also tags the frames themselves.
   MERGING_COLOUR_OPTIONS=()
   MASTERING_DISPLAY_OPTIONS=()
-  # TONE_MAPPING=no comes from interpolation_nncn -T
-  if hdr_transfer "${COLOR_TRANSFER}" && [[ ${TONE_MAPPING:-yes} == no ]]
+  # TONE_MAPPING=yes comes from interpolation_nncn -t; by default HDR stays HDR
+  if hdr_transfer "${COLOR_TRANSFER}" && [[ ${TONE_MAPPING:-no} != yes ]]
   then
-    warn "  HDR video (${COLOR_TRANSFER}), but tone mapping is switched off (-T): frames are processed as HDR"
+    inf "  HDR video (${COLOR_TRANSFER}): frames are processed as HDR (-t tone-maps to SDR)"
     mastering_display_options
   elif hdr_transfer "${COLOR_TRANSFER}"
   then
@@ -618,7 +618,7 @@ known_colour_tag()
 
 # Sets MASTERING_DISPLAY_OPTIONS (mkvpropedit --set arguments) from the HDR10 mastering display
 # and content light data of the chunk's first frame (ffprobe side data, fractions like
-# "44564/65536"), so an HDR output (-T) keeps them; HandBrake takes them from the container.
+# "44564/65536"), so an HDR output (the default, no -t) keeps them; HandBrake takes them from the container.
 mastering_display_options()
 {
   local MASTERING_SETTINGS
@@ -1285,20 +1285,20 @@ intermediate_codec_options()
   }
 
 # ffmpeg_feature_checks VIDEO_FILE - checks ffmpeg filters this run will need, before any work:
-# libplacebo for an HDR video (unless -T), libvmaf with -Q; a missing one exits 127
+# libplacebo for an HDR video with -t, libvmaf with -Q; a missing one exits 127
 ffmpeg_feature_checks()
 {
   local VIDEO_FILE="${1}"
   local FFMPEG_FILTERS
   local INPUT_COLOR_TRANSFER
   FFMPEG_FILTERS="$(ffmpeg -hide_banner -filters 2>/dev/null | awk '{print $2}')"
-  if [[ ${TONE_MAPPING:-yes} != no ]]
+  if [[ ${TONE_MAPPING:-no} == yes ]]
   then
     # the same rule as converting_hdr2sdr (hdr_transfer)
     INPUT_COLOR_TRANSFER="$(ffprobe -v error -select_streams v:0 -show_entries stream=color_transfer -of default=nw=1:nk=1 "${VIDEO_FILE}" 2>/dev/null)"
     if hdr_transfer "${INPUT_COLOR_TRANSFER}" && ! grep -qx libplacebo <<< "${FFMPEG_FILTERS}"
     then
-      error "  ${YELLOW}${VIDEO_FILE}${RED} is HDR (${INPUT_COLOR_TRANSFER}), but ffmpeg has no ${YELLOW}libplacebo${RED} filter for tone mapping (use -T to process it as HDR)"
+      error "  ${YELLOW}${VIDEO_FILE}${RED} is HDR (${INPUT_COLOR_TRANSFER}), but ffmpeg has no ${YELLOW}libplacebo${RED} filter for tone mapping (leave out -t to process it as HDR)"
       ERROR_CODE="127"
       failed
     fi
@@ -1803,7 +1803,7 @@ interpolation_video_file()
   require_output "${TMP_OUT}/${MOVIE_NAME_ARRAY[*]}_${NCNN_METHOD}_${OUTPUT_FPS_ROUND}.mkv" "merging processed frames into video" "${LOG}/${MOVIE_NAME_ARRAY[*]}_ffmpeg_merging.log"
   if [ "${#MASTERING_DISPLAY_OPTIONS[@]}" -gt 0 ]
   then
-    # HDR kept (-T): the mastering display and content light data, which ffmpeg cannot take from PNG frames
+    # HDR kept (the default, no -t): the mastering display and content light data, which ffmpeg cannot take from PNG frames
     mkvpropedit "${TMP_OUT}/${MOVIE_NAME_ARRAY[*]}_${NCNN_METHOD}_${OUTPUT_FPS_ROUND}.mkv" --edit track:v1 "${MASTERING_DISPLAY_OPTIONS[@]}" > "${LOG}/${MOVIE_NAME_ARRAY[*]}_mastering_display_tagging.log" 2>&1
     mkvtoolnix_status "$?" "adding the HDR mastering data to the merged video" "${LOG}/${MOVIE_NAME_ARRAY[*]}_mastering_display_tagging.log"
   fi
