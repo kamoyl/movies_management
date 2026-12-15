@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Misc
 
+- BACKLOG: S50 research - carry Dolby Vision over to the output ([8ad4f4f](https://github.com/kamoyl/movies_management/commit/8ad4f4f885a5cdfd5066a6476c893ae0e526b99b) by Kamoyl).
 - BACKLOG: S42 Spider-Noir test with the keep-HDR default ([fe4f44e](https://github.com/kamoyl/movies_management/commit/fe4f44ec6411eb912e9f6c14c8343c6a78bff868) by Kamoyl).
 - BACKLOG: S48 shared part names, S49 no free-space check ([10de0b8](https://github.com/kamoyl/movies_management/commit/10de0b8e7c9cce70e383d2afd98c64e381f7e303) by Kamoyl).
 - S42: an HDR video stays HDR by default; -t tone-maps to SDR ([ab4adbe](https://github.com/kamoyl/movies_management/commit/ab4adbe247aee287f30414717df3d6862beba87b) by Kamoyl).
