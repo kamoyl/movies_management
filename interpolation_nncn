@@ -533,6 +533,79 @@ then
   failed
 fi
 
+# The lock of the current (working) directory: the run's PID and movie. Chunk and part names are
+# the same for every movie, so only one run may work in a directory at a time.
+RUN_LOCK_FILE=".interpolation_nncn.lock"
+
+# checking_working_directory MOVIE - stops (exit 2) before any work when the current directory is
+# taken: by another run still working here (S37: the PID in RUN_LOCK_FILE is alive and is
+# interpolation_nncn; the file of a stopped run is ignored), or by finished parts of another movie
+# (S48: this run would overwrite them and its join would remove them). MOVIE empty: only the run
+# check (a Blu-ray folder gets its name later). The -S launcher runs it too, so the message is on
+# the terminal, not only in the service log.
+checking_working_directory()
+{
+  local MOVIE="${1}"
+  local LOCK_PID
+  local LOCK_MOVIE
+  if [ -s "${RUN_LOCK_FILE}" ]
+  then
+    LOCK_PID="$(sed -n 1p "${RUN_LOCK_FILE}")"
+    LOCK_MOVIE="$(sed -n 2p "${RUN_LOCK_FILE}")"
+    if [[ ${LOCK_PID} =~ ^[0-9]+$ ]] && [ "${LOCK_PID}" != "$$" ] && ps -p "${LOCK_PID}" -o command= 2> /dev/null | grep -q interpolation_nncn
+    then
+      error "  another run is working in ${YELLOW}${PWD}${RED}: ${YELLOW}${LOCK_MOVIE}${RED} (PID ${LOCK_PID}); wait for it, stop it, or start in another directory"
+      ERROR_CODE="2"
+      failed
+    fi
+  fi
+  if [ -z "${MOVIE}" ]
+  then
+    return 0
+  fi
+  local MARKER
+  local MARKER_MOVIE
+  local OTHER_COUNT=0
+  local OTHER_MOVIES=""
+  for MARKER in video_part_minute_[0-9][0-9][0-9]_*.done
+  do
+    if [ ! -s "${MARKER}" ]
+    then
+      continue
+    fi
+    MARKER_MOVIE="$(head -n1 "${MARKER}")"
+    if [[ ${MARKER_MOVIE} != "${MOVIE}" ]]
+    then
+      OTHER_COUNT=$((OTHER_COUNT + 1))
+      if [[ "; ${OTHER_MOVIES}; " != *"; ${MARKER_MOVIE}; "* ]]
+      then
+        OTHER_MOVIES="${OTHER_MOVIES:+${OTHER_MOVIES}; }${MARKER_MOVIE}"
+      fi
+    fi
+  done
+  if [ "${OTHER_COUNT}" -gt 0 ]
+  then
+    error "  ${YELLOW}${OTHER_COUNT}${RED} finished part(s) of another movie in ${YELLOW}${PWD}${RED}: ${YELLOW}${OTHER_MOVIES}${RED}. The part names are the same for every movie, so this run would overwrite them; finish that movie first, move its video_part_minute_* files away, or start in another directory"
+    ERROR_CODE="2"
+    failed
+  fi
+  }
+
+# taking_run_lock MOVIE / releasing_run_lock - the run's PID and movie in RUN_LOCK_FILE; removed
+# at the exit only by the run that wrote it
+taking_run_lock()
+{
+  printf '%s\n' "$$" "${1}" > "${RUN_LOCK_FILE}"
+  }
+
+releasing_run_lock()
+{
+  if [ -f "${RUN_LOCK_FILE}" ] && [[ "$(sed -n 1p "${RUN_LOCK_FILE}")" == "$$" ]]
+  then
+    rm -f -- "${RUN_LOCK_FILE}"
+  fi
+  }
+
 # -S: the same command again as a transient systemd service in the system slice, run as the
 # calling user. Only with root or sudo, by the user's choice: then the service has what the
 # interactive run has (the user's groups for the GPU, PATH, HOME) and no fallbacks are needed.
@@ -561,6 +634,20 @@ fi
 starting_as_service()
 {
   local SUDO_COMMAND=()
+  # the checks the service makes before any work, here too, so their message is on the terminal
+  local LAUNCH_MOVIE=""
+  if [ ! -d "${FILE_NAME}" ]
+  then
+    LAUNCH_MOVIE="${FILE_NAME%.mkv}"
+    LAUNCH_MOVIE="${LAUNCH_MOVIE%.mp4}"
+  fi
+  checking_working_directory "${LAUNCH_MOVIE}"
+  if [[ ${FINAL_ENCODING} == yes ]] && [ -n "${LAUNCH_MOVIE}" ] && [ -e "${DESTINATION_DIR:-/media/ready}/${LAUNCH_MOVIE}.mkv" ]
+  then
+    error "  the final video already exists: ${YELLOW}${DESTINATION_DIR:-/media/ready}/${LAUNCH_MOVIE}.mkv${RED} (move it away first)"
+    ERROR_CODE="2"
+    failed
+  fi
   if ! [[ ${SERVICE_MEMORY_MAX} =~ ^[0-9]+[KMGT]?$|^[0-9]+%$ ]]
   then
     error "  SERVICE_MEMORY_MAX expects a size like 40G or a percentage like 75% (got: ${YELLOW}${SERVICE_MEMORY_MAX}${RED})"
@@ -809,6 +896,7 @@ exiting_function()
   then
     exporting_run_report
   fi
+  releasing_run_lock
   }
 
 # removing_work_files DIR... - removes what a run's work left in its work directories (TMP,
@@ -1491,6 +1579,9 @@ WHOLE_MOVIE_NAME_ARRAY=("${FILE_NAME%.mkv}")
 FILE_NAME_EXTENSION=${FILE_NAME: (-3)}
 # for the report of all runs of the movie (exporting_video_report)
 echo "${WHOLE_MOVIE_NAME_ARRAY[*]}" > "${TMP}/movie_name"
+# one run per directory, and no finished parts of another movie in it (S37, S48)
+checking_working_directory "${WHOLE_MOVIE_NAME_ARRAY[*]}"
+taking_run_lock "${WHOLE_MOVIE_NAME_ARRAY[*]}"
 
 VIDEO_DURATION_RAW=$(ffprobe -v quiet -print_format json -show_format -show_streams "${WHOLE_MOVIE_NAME_ARRAY[*]}.mkv" | jq -r '.format.duration')
 if [[ ! ${VIDEO_DURATION_RAW} =~ ^[0-9]+(\.[0-9]+)?$ ]]

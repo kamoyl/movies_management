@@ -532,6 +532,23 @@ assert_contains "a crf10 intermediate codec needs about 12x less for its merged 
 OUTPUT="$(run_with_helpers "${SPACE_SETUP}"'; FINAL_ENCODING=no; truncate -s 10G video_part_minute_001.mkv; checking_free_space film.mkv' 2>&1)"
 assert_contains "without -E every merged part is kept, so all are allowed for" "${OUTPUT}" "3 merged parts (all kept without -E)"
 
+echo "checking_working_directory and the run lock (one run per directory, S37/S48)"
+WORKDIR_SETUP='for FUNC in checking_working_directory taking_run_lock releasing_run_lock; do eval "$(sed -n "/^${FUNC}()/,/^  }/p" "'"${REPO_ROOT}"'/interpolation_nncn")"; done; RUN_LOCK_FILE=.interpolation_nncn.lock; rm -rf wdir; mkdir wdir; cd wdir || exit 99; printf "My Film\nfilm\n" > video_part_minute_001_rife_48_encoded.mkv.done; echo "My Film" > video_part_minute_002_rife_48_merged.mkv.done'
+OUTPUT="$(run_with_helpers "${WORKDIR_SETUP}"'; checking_working_directory "My Film"; echo REACHED' 2>&1)"
+assert_contains "the movie's own parts do not stop it (resume)" "${OUTPUT}" "REACHED"
+OUTPUT="$(run_with_helpers "${WORKDIR_SETUP}"'; echo Other > video_part_minute_003_rife_48_encoded.mkv.done; echo Third > video_part_minute_004_rife_48_encoded.mkv.done; echo Other > video_part_minute_005_rife_48_merged.mkv.done; checking_working_directory "My Film"; echo REACHED' 2>&1)"; STATUS=$?
+assert_status   "finished parts of another movie stop the run" 2 "${STATUS}"
+assert_contains "the other movies and their part count are named" "${OUTPUT}" "3 finished part(s) of another movie in ${WORK_DIR}/wdir: Other; Third"
+OUTPUT="$(run_with_helpers "${WORKDIR_SETUP}"'; (exec -a interpolation_nncn sleep 30) & printf "%s\n" "$!" "Other Film" > .interpolation_nncn.lock; sleep 0.2; checking_working_directory "My Film"; echo REACHED' 2>&1)"; STATUS=$?
+assert_status   "a second run in a directory where a run is working stops" 2 "${STATUS}"
+assert_contains "the working run is named with its PID" "${OUTPUT}" "another run is working in ${WORK_DIR}/wdir: Other Film (PID "
+OUTPUT="$(run_with_helpers "${WORKDIR_SETUP}"'; sleep 30 & printf "%s\n" "$!" "Other Film" > .interpolation_nncn.lock; checking_working_directory "My Film"; kill $!; echo REACHED' 2>&1)"
+assert_contains "the lock of a stopped run (its PID now another program) is ignored" "${OUTPUT}" "REACHED"
+OUTPUT="$(run_with_helpers "${WORKDIR_SETUP}"'; taking_run_lock "My Film"; echo "LOCK: $(tr "\n" "|" < .interpolation_nncn.lock)"; releasing_run_lock; if [ -e .interpolation_nncn.lock ]; then echo OWN_KEPT; fi; echo 1 > .interpolation_nncn.lock; releasing_run_lock; if [ -e .interpolation_nncn.lock ]; then echo OTHER_KEPT; fi' 2>&1)"
+assert_contains "the lock holds the run's PID and movie" "${OUTPUT}" "|My Film|"
+assert_not_contains "the run removes its own lock at the exit" "${OUTPUT}" "OWN_KEPT"
+assert_contains "the lock of another run is not removed" "${OUTPUT}" "OTHER_KEPT"
+
 echo "statistics row of a chunk finished by a stopped run (saved, written by the next run)"
 ROW_SETUP='for FUNC in statistics_row_file saving_statistics_row loading_statistics_row writing_saved_statistics_row finishing_previous_chunk stopping_after_failed_encode; do eval "$(sed -n "/^${FUNC}()/,/^  }/p" "'"${REPO_ROOT}"'/interpolation_nncn" "'"${REPO_ROOT}"'/.config")"; done; compressing_logs() { :; }; WHOLE_MOVIE_NAME_ARRAY=(S2E1); NCNN_METHOD=rife; FINAL_ENCODING=no; QUALITY_CHECK=no; rm -rf rows; mkdir rows; cd rows || exit 99; TMP=.; LOG=.; : > statistics.txt; PENDING_CHUNK_ID=020; PENDING_STATISTICS_BEFORE_VMAF="020~1~2~3~4~5"; PENDING_STATISTICS_SPACE="9~10"; PENDING_PART_RUNTIME=400; PENDING_STATISTICS_GPUS="2 (redone 1x)"; saving_statistics_row; PENDING_CHUNK_ID=""; PENDING_STATISTICS_ROW=no'
 OUTPUT="$(run_with_helpers "${ROW_SETUP}"'; PENDING_CHUNK_ID=019; PENDING_STATISTICS_BEFORE_VMAF="019~1~1~1~1~1"; PENDING_STATISTICS_SPACE="8~8"; PENDING_PART_RUNTIME=300; PENDING_STATISTICS_GPUS="1,2"; PENDING_STATISTICS_ROW=yes; writing_saved_statistics_row 020; echo "ROWS: $(tr "\n" " " < statistics.txt)"; echo "LEFT: $(ls | tr "\n" " ")"' 2>&1)"
@@ -654,7 +671,7 @@ cat > "${WORK_DIR}/servicebin/id" <<'EOF'
 echo "${FAKE_UID:-1000}"
 EOF
 chmod +x "${WORK_DIR}/servicebin/"*
-SERVICE_SETUP='eval "$(sed -n "/^starting_as_service()/,/^  }/p" "'"${REPO_ROOT}"'/interpolation_nncn")"; rm -rf svc; mkdir svc; cd svc || exit 99; FILE_NAME="Smokin'"'"' Aces (2006).mkv"; CURRENT_TIMESTAMP=2026.11.02-16.50.33; LOG=/var/log-x; SCRIPT=/repo/interpolation_nncn; ORIGINAL_ARGUMENTS=(-i "${FILE_NAME}" -E -g -S); MEMORY_HIGH=""; SCRIPTS_HOME=/repo; mkdir "a\"b"; ln -s "a\"b" varlink; VAR="${PWD}/varlink"; VAR_OUT=/vo; python_venv_preparing() { echo "VENV: $*"; }'
+SERVICE_SETUP='for FUNC in starting_as_service checking_working_directory; do eval "$(sed -n "/^${FUNC}()/,/^  }/p" "'"${REPO_ROOT}"'/interpolation_nncn")"; done; RUN_LOCK_FILE=.interpolation_nncn.lock; rm -rf svc; mkdir svc; cd svc || exit 99; FILE_NAME="Smokin'"'"' Aces (2006).mkv"; CURRENT_TIMESTAMP=2026.11.02-16.50.33; LOG=/var/log-x; SCRIPT=/repo/interpolation_nncn; ORIGINAL_ARGUMENTS=(-i "${FILE_NAME}" -E -g -S); MEMORY_HIGH=""; SCRIPTS_HOME=/repo; mkdir "a\"b"; ln -s "a\"b" varlink; VAR="${PWD}/varlink"; VAR_OUT=/vo; python_venv_preparing() { echo "VENV: $*"; }'
 OUTPUT="$(PATH="${WORK_DIR}/servicebin:${PATH}" run_with_helpers "${SERVICE_SETUP}"'; MEMORY_HIGH=20G; FINAL_ENCODING=yes; INTERMEDIATE_CODEC=x264_crf10; DESTINATION_DIR="/media/my ready"; trap '"'"'echo "STATUS=$?"; echo "ARGS: $(tr "\n" "|" < service_args.txt)"'"'"' EXIT; starting_as_service' 2>&1)"
 assert_contains "-S exits 0 once the service is started" "${OUTPUT}" "STATUS=0"
 assert_contains "-S starts it through sudo, as the calling user, in the current directory" "${OUTPUT}" "ARGS: sudo|--quiet|--collect|--unit=interpolation-Smokin_Aces_2006_-2026.11.02-16.50.33|--description=interpolation_nncn: Smokin' Aces (2006).mkv|--uid=1000|--gid=1000|--working-directory=${WORK_DIR}/svc|"
@@ -687,6 +704,13 @@ if [[ ${OUTPUT} == *PrivateUsers* ]] || [[ ${OUTPUT} == *CapabilityBoundingSet* 
 OUTPUT="$(PATH="${WORK_DIR}/servicebin:${PATH}" run_with_helpers "${SERVICE_SETUP}"'; SERVICE_MEMORY_MAX=lots; trap '"'"'echo "STATUS=$?"; if [ -e service_args.txt ]; then echo STARTED; fi'"'"' EXIT; starting_as_service' 2>&1)"
 assert_contains "-S with a wrong SERVICE_MEMORY_MAX stops with 2" "${OUTPUT}" "STATUS=2"
 if [[ ${OUTPUT} == *STARTED* ]]; then fail "-S with a wrong SERVICE_MEMORY_MAX starts nothing"; else pass "-S with a wrong SERVICE_MEMORY_MAX starts nothing"; fi
+OUTPUT="$(PATH="${WORK_DIR}/servicebin:${PATH}" run_with_helpers "${SERVICE_SETUP}"'; FINAL_ENCODING=yes; mkdir ready; touch "ready/Smokin'"'"' Aces (2006).mkv"; DESTINATION_DIR="${PWD}/ready"; trap '"'"'echo "STATUS=$?"; if [ -e service_args.txt ]; then echo STARTED; fi'"'"' EXIT; starting_as_service' 2>&1)"
+assert_contains "-S -E with the final video already there stops with 2 on the terminal" "${OUTPUT}" "STATUS=2"
+assert_contains "-S -E names the existing final video" "${OUTPUT}" "the final video already exists: ${WORK_DIR}/svc/ready/Smokin' Aces (2006).mkv"
+if [[ ${OUTPUT} == *STARTED* ]]; then fail "-S -E with the final video already there starts nothing"; else pass "-S -E with the final video already there starts nothing"; fi
+OUTPUT="$(PATH="${WORK_DIR}/servicebin:${PATH}" run_with_helpers "${SERVICE_SETUP}"'; echo Other > video_part_minute_001_rife_48_encoded.mkv.done; trap '"'"'echo "STATUS=$?"; if [ -e service_args.txt ]; then echo STARTED; fi'"'"' EXIT; starting_as_service' 2>&1)"
+assert_contains "-S with parts of another movie here stops with 2 on the terminal" "${OUTPUT}" "STATUS=2"
+if [[ ${OUTPUT} == *STARTED* ]]; then fail "-S with parts of another movie here starts nothing"; else pass "-S with parts of another movie here starts nothing"; fi
 
 echo "report of all runs of a video (exporting_video_report; python3 replaced by a fake)"
 VIDEO_REPORT_SETUP='eval "$(sed -n "/^exporting_video_report()/,/^  }/p" "'"${REPO_ROOT}"'/interpolation_nncn")"; rm -rf vrep; mkdir -p vrep/home/.venv/bin vrep/var vrep/log; cd vrep || exit 99; printf "#!/usr/bin/env bash\nprintf \"%%s|\" \"\$@\" > args.txt\n" > home/.venv/bin/python3; chmod +x home/.venv/bin/python3; SCRIPTS_HOME=$PWD/home; VAR=$PWD/var; LOG=$PWD/log; SCRIPT_NAME=interpolation_nncn; R=var/tmp-interpolation_nncn_2026.11.16; mkdir $R-08.00.00 $R-09.00.00 $R-10.00.00 $R-11.00.00; touch "$R-08.00.00/My Movie_report.xlsx"; echo "My Movie" > $R-09.00.00/movie_name; echo "Other" > $R-10.00.00/movie_name; touch "$R-10.00.00/My Movie_report.xlsx" "$R-11.00.00/Other_video_packets.csv"'
@@ -1098,7 +1122,7 @@ OUTPUT=""
 for EXIT_CASE in "1 123" "0 123" "130 123" "1 "
 do
   read -r EXIT_TEST_STATUS EXIT_TEST_PID <<< "${EXIT_CASE}"
-  OUTPUT+="${EXIT_TEST_STATUS}/${EXIT_TEST_PID:-none}:$(bash -c 'for FUNC in exiting_function descendant_pids stop_background_jobs; do eval "$(sed -n "/^${FUNC}()/,/^  }/p" "'"${REPO_ROOT}"'/interpolation_nncn" "'"${REPO_ROOT}"'/.config")"; done; exporting_run_report() { echo REPORT; }; cleaning_after_interrupt() { printf CLEAN-; }; SCRIPTS_HOME="'"${WORK_DIR}"'/exitvenv"; METRICS_SAMPLING_PID="'"${EXIT_TEST_PID}"'"; trap exiting_function EXIT; exit '"${EXIT_TEST_STATUS}" 2>&1) "
+  OUTPUT+="${EXIT_TEST_STATUS}/${EXIT_TEST_PID:-none}:$(bash -c 'for FUNC in exiting_function descendant_pids stop_background_jobs; do eval "$(sed -n "/^${FUNC}()/,/^  }/p" "'"${REPO_ROOT}"'/interpolation_nncn" "'"${REPO_ROOT}"'/.config")"; done; exporting_run_report() { echo REPORT; }; cleaning_after_interrupt() { printf CLEAN-; }; releasing_run_lock() { :; }; SCRIPTS_HOME="'"${WORK_DIR}"'/exitvenv"; METRICS_SAMPLING_PID="'"${EXIT_TEST_PID}"'"; trap exiting_function EXIT; exit '"${EXIT_TEST_STATUS}" 2>&1) "
 done
 assert_contains "an error exit cleans up and writes the report; success, Ctrl+C and an exit before the metrics do not" "${OUTPUT}" "1/123:CLEAN-REPORT 0/123: 130/123: 1/none: "
 if grep -q '^trap "exiting_function" EXIT' "${REPO_ROOT}/interpolation_nncn"; then pass "the EXIT trap is exiting_function"; else fail "the EXIT trap is exiting_function"; fi
