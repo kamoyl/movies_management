@@ -533,13 +533,18 @@ then
   failed
 fi
 
-# The lock of the current (working) directory: the run's PID and movie. Chunk and part names are
-# the same for every movie, so only one run may work in a directory at a time.
+# The lock of the current (working) directory. Chunk and part names are the same for every movie,
+# so only one run may work in a directory at a time. flock (util-linux): the kernel holds the lock
+# while the run's open file descriptor lives and drops it by itself when the run dies, so a stopped
+# run never leaves a stale lock, and two runs started at the same moment cannot both get it. The
+# file keeps the PID and movie only for the message; it stays (emptied) after the run, as removing
+# a lock file could let two later runs lock two different files.
 RUN_LOCK_FILE=".interpolation_nncn.lock"
+RUN_LOCK_FD=""
 
 # checking_working_directory MOVIE - stops (exit 2) before any work when the current directory is
-# taken: by another run still working here (S37: the PID in RUN_LOCK_FILE is alive and is
-# interpolation_nncn; the file of a stopped run is ignored), or by finished parts of another movie
+# taken: by another run still working here (S37: RUN_LOCK_FILE is locked; also by its leftover
+# programs, which inherit the descriptor and still write here), or by finished parts of another movie
 # (S48: this run would overwrite them and its join would remove them). MOVIE empty: only the run
 # check (a Blu-ray folder gets its name later). The -S launcher runs it too, so the message is on
 # the terminal, not only in the service log.
@@ -548,16 +553,13 @@ checking_working_directory()
   local MOVIE="${1}"
   local LOCK_PID
   local LOCK_MOVIE
-  if [ -s "${RUN_LOCK_FILE}" ]
+  if [ -z "${RUN_LOCK_FD}" ] && [ -e "${RUN_LOCK_FILE}" ] && type flock > /dev/null 2>&1 && ! flock -n "${RUN_LOCK_FILE}" true
   then
     LOCK_PID="$(sed -n 1p "${RUN_LOCK_FILE}")"
     LOCK_MOVIE="$(sed -n 2p "${RUN_LOCK_FILE}")"
-    if [[ ${LOCK_PID} =~ ^[0-9]+$ ]] && [ "${LOCK_PID}" != "$$" ] && ps -p "${LOCK_PID}" -o command= 2> /dev/null | grep -q interpolation_nncn
-    then
-      error "  another run is working in ${YELLOW}${PWD}${RED}: ${YELLOW}${LOCK_MOVIE}${RED} (PID ${LOCK_PID}); wait for it, stop it, or start in another directory"
-      ERROR_CODE="2"
-      failed
-    fi
+    error "  another run is working in ${YELLOW}${PWD}${RED}: ${YELLOW}${LOCK_MOVIE}${RED} (PID ${LOCK_PID}); wait for it, stop it (and its leftover programs), or start in another directory"
+    ERROR_CODE="2"
+    failed
   fi
   if [ -z "${MOVIE}" ]
   then
@@ -591,18 +593,36 @@ checking_working_directory()
   fi
   }
 
-# taking_run_lock MOVIE / releasing_run_lock - the run's PID and movie in RUN_LOCK_FILE; removed
-# at the exit only by the run that wrote it
+# taking_run_lock MOVIE / releasing_run_lock - lock RUN_LOCK_FILE (flock, kept on RUN_LOCK_FD for
+# the whole run) and write the run's PID and movie into it; at the exit empty it and close the
+# descriptor (the kernel drops the lock also when the run is killed). Without flock: no lock.
 taking_run_lock()
 {
+  if ! type flock > /dev/null 2>&1
+  then
+    warn "  flock is missing: no lock of ${PWD} (one run per directory is not guarded)"
+    return 0
+  fi
+  exec {RUN_LOCK_FD}<> "${RUN_LOCK_FILE}"
+  if ! flock -n "${RUN_LOCK_FD}"
+  then
+    exec {RUN_LOCK_FD}>&-
+    RUN_LOCK_FD=""
+    checking_working_directory ""
+    error "  ${YELLOW}${RUN_LOCK_FILE}${RED} in ${YELLOW}${PWD}${RED} is locked by another run"
+    ERROR_CODE="2"
+    failed
+  fi
   printf '%s\n' "$$" "${1}" > "${RUN_LOCK_FILE}"
   }
 
 releasing_run_lock()
 {
-  if [ -f "${RUN_LOCK_FILE}" ] && [[ "$(sed -n 1p "${RUN_LOCK_FILE}")" == "$$" ]]
+  if [ -n "${RUN_LOCK_FD}" ]
   then
-    rm -f -- "${RUN_LOCK_FILE}"
+    : > "${RUN_LOCK_FILE}"
+    exec {RUN_LOCK_FD}>&-
+    RUN_LOCK_FD=""
   fi
   }
 

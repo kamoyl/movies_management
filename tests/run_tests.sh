@@ -539,15 +539,21 @@ assert_contains "the movie's own parts do not stop it (resume)" "${OUTPUT}" "REA
 OUTPUT="$(run_with_helpers "${WORKDIR_SETUP}"'; echo Other > video_part_minute_003_rife_48_encoded.mkv.done; echo Third > video_part_minute_004_rife_48_encoded.mkv.done; echo Other > video_part_minute_005_rife_48_merged.mkv.done; checking_working_directory "My Film"; echo REACHED' 2>&1)"; STATUS=$?
 assert_status   "finished parts of another movie stop the run" 2 "${STATUS}"
 assert_contains "the other movies and their part count are named" "${OUTPUT}" "3 finished part(s) of another movie in ${WORK_DIR}/wdir: Other; Third"
-OUTPUT="$(run_with_helpers "${WORKDIR_SETUP}"'; (exec -a interpolation_nncn sleep 30) & printf "%s\n" "$!" "Other Film" > .interpolation_nncn.lock; sleep 0.2; checking_working_directory "My Film"; echo REACHED' 2>&1)"; STATUS=$?
-assert_status   "a second run in a directory where a run is working stops" 2 "${STATUS}"
-assert_contains "the working run is named with its PID" "${OUTPUT}" "another run is working in ${WORK_DIR}/wdir: Other Film (PID "
-OUTPUT="$(run_with_helpers "${WORKDIR_SETUP}"'; sleep 30 & printf "%s\n" "$!" "Other Film" > .interpolation_nncn.lock; checking_working_directory "My Film"; kill $!; echo REACHED' 2>&1)"
-assert_contains "the lock of a stopped run (its PID now another program) is ignored" "${OUTPUT}" "REACHED"
-OUTPUT="$(run_with_helpers "${WORKDIR_SETUP}"'; taking_run_lock "My Film"; echo "LOCK: $(tr "\n" "|" < .interpolation_nncn.lock)"; releasing_run_lock; if [ -e .interpolation_nncn.lock ]; then echo OWN_KEPT; fi; echo 1 > .interpolation_nncn.lock; releasing_run_lock; if [ -e .interpolation_nncn.lock ]; then echo OTHER_KEPT; fi' 2>&1)"
+OUTPUT="$(run_with_helpers "${WORKDIR_SETUP}"'; printf "%s\n" 4242 "Other Film" > .interpolation_nncn.lock; flock .interpolation_nncn.lock sleep 30 & sleep 0.2; checking_working_directory "My Film"; echo REACHED' 2>&1)"; STATUS=$?
+assert_status   "a second run in a directory where a run holds the lock stops" 2 "${STATUS}"
+assert_contains "the working run is named with its PID" "${OUTPUT}" "another run is working in ${WORK_DIR}/wdir: Other Film (PID 4242)"
+OUTPUT="$(run_with_helpers "${WORKDIR_SETUP}"'; printf "%s\n" "$$" "Other Film" > .interpolation_nncn.lock; checking_working_directory "My Film"; echo REACHED' 2>&1)"
+assert_contains "the lock file of a stopped run (not locked any more) is ignored" "${OUTPUT}" "REACHED"
+OUTPUT="$(run_with_helpers "${WORKDIR_SETUP}"'; taking_run_lock "My Film"; echo "LOCK: $(tr "\n" "|" < .interpolation_nncn.lock)"; bash -c "flock -n .interpolation_nncn.lock true" || echo HELD; releasing_run_lock; bash -c "flock -n .interpolation_nncn.lock true" && echo FREED; if [ ! -s .interpolation_nncn.lock ]; then echo EMPTIED; fi' 2>&1)"
 assert_contains "the lock holds the run's PID and movie" "${OUTPUT}" "|My Film|"
-assert_not_contains "the run removes its own lock at the exit" "${OUTPUT}" "OWN_KEPT"
-assert_contains "the lock of another run is not removed" "${OUTPUT}" "OTHER_KEPT"
+assert_contains "the lock is held for other processes during the run" "${OUTPUT}" "HELD"
+assert_contains "the run frees and empties its lock at the exit" "${OUTPUT}" "FREED"
+assert_contains "the emptied lock file stays" "${OUTPUT}" "EMPTIED"
+OUTPUT="$(run_with_helpers "${WORKDIR_SETUP}"'; printf "%s\n" 4242 "Other Film" > .interpolation_nncn.lock; flock .interpolation_nncn.lock sleep 30 & sleep 0.2; taking_run_lock "My Film"; echo REACHED' 2>&1)"; STATUS=$?
+assert_status   "a run cannot take a lock another run holds (two starts at the same moment)" 2 "${STATUS}"
+assert_contains "and the other run is named" "${OUTPUT}" "Other Film (PID 4242)"
+OUTPUT="$(run_with_helpers "${WORKDIR_SETUP}"'; ( taking_run_lock "My Film"; exec sleep 0.1 ); bash -c "flock -n .interpolation_nncn.lock true" && echo FREED_BY_KERNEL' 2>&1)"
+assert_contains "the kernel frees the lock of a run that ended without releasing it" "${OUTPUT}" "FREED_BY_KERNEL"
 
 echo "statistics row of a chunk finished by a stopped run (saved, written by the next run)"
 ROW_SETUP='for FUNC in statistics_row_file saving_statistics_row loading_statistics_row writing_saved_statistics_row finishing_previous_chunk stopping_after_failed_encode; do eval "$(sed -n "/^${FUNC}()/,/^  }/p" "'"${REPO_ROOT}"'/interpolation_nncn" "'"${REPO_ROOT}"'/.config")"; done; compressing_logs() { :; }; WHOLE_MOVIE_NAME_ARRAY=(S2E1); NCNN_METHOD=rife; FINAL_ENCODING=no; QUALITY_CHECK=no; rm -rf rows; mkdir rows; cd rows || exit 99; TMP=.; LOG=.; : > statistics.txt; PENDING_CHUNK_ID=020; PENDING_STATISTICS_BEFORE_VMAF="020~1~2~3~4~5"; PENDING_STATISTICS_SPACE="9~10"; PENDING_PART_RUNTIME=400; PENDING_STATISTICS_GPUS="2 (redone 1x)"; saving_statistics_row; PENDING_CHUNK_ID=""; PENDING_STATISTICS_ROW=no'
