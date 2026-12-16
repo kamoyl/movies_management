@@ -1186,6 +1186,70 @@ removing_earlier_results()
   inf "  -F: ${YELLOW}${REMOVED_COUNT}${CYAN} earlier result(s) of ${YELLOW}${WHOLE_MOVIE_NAME_ARRAY[*]}${CYAN} removed, the movie is processed from chunk ${YELLOW}${SPLIT_PART_START}${CYAN} again"
   }
 
+# checking_free_space VIDEO - stops before the split when the current directory has too little
+# space. Every run splits the whole video into the current directory again (the chunks of an
+# earlier run are overwritten, so their space counts as free), and each chunk becomes a lossless
+# merged part there. That part is estimated as FREE_SPACE_MERGED_PERCENT of its raw 10-bit 4:2:0
+# frames: Ballerina's 4K part 079 (62 s, 48 fps, x264_lossless) was 11.5 GB, 15 % of raw; the
+# crf10 codecs are about 12x smaller. With -E each merged part is removed after its encode, so
+# one is allowed for; without -E all are kept, so every chunk not yet merged is. -N none has no
+# merged part, only the encoded one, so a chunk's size is allowed for it.
+checking_free_space()
+{
+  local VIDEO="${1}"
+  local GB=$((1024 * 1024 * 1024))
+  local VIDEO_BYTES
+  VIDEO_BYTES="$(stat -c %s -- "${VIDEO}")"
+  local OLD_CHUNKS_BYTES=0
+  local CHUNK
+  for CHUNK in video_part_minute_[0-9][0-9][0-9].mkv
+  do
+    if [ -f "${CHUNK}" ]
+    then
+      OLD_CHUNKS_BYTES=$((OLD_CHUNKS_BYTES + $(stat -c %s -- "${CHUNK}")))
+    fi
+  done
+  local CHUNK_COUNT=$((VIDEO_LENGTH / SPLIT_TIME_SEC + 1))
+  local PART_BYTES=$((VIDEO_BYTES / CHUNK_COUNT))
+  if [[ ${NCNN_METHOD} != none ]]
+  then
+    local STREAM
+    STREAM="$(ffprobe -v error -select_streams v:0 -show_entries stream=width,height,r_frame_rate -of csv=p=0 "${VIDEO}" 2>/dev/null | head -n1)"
+    if [[ ${STREAM} =~ ^([0-9]+),([0-9]+),([0-9]+)/([1-9][0-9]*) ]]
+    then
+      # raw frame: width x height x 1.5 samples x 2 bytes; the output has twice the frames
+      local PART_SEC=$((VIDEO_LENGTH < SPLIT_TIME_SEC ? VIDEO_LENGTH : SPLIT_TIME_SEC))
+      PART_BYTES=$((BASH_REMATCH[1] * BASH_REMATCH[2] * 3 * 2 * BASH_REMATCH[3] / BASH_REMATCH[4] * PART_SEC * FREE_SPACE_MERGED_PERCENT / 100))
+      if [[ ${INTERMEDIATE_CODEC} == *crf10 ]]
+      then
+        PART_BYTES=$((PART_BYTES / 12))
+      fi
+    fi
+  fi
+  local KEPT_PARTS=1
+  local PARTS_TEXT="one merged part"
+  if [[ ${FINAL_ENCODING} != yes ]] && [[ ${NCNN_METHOD} != none ]]
+  then
+    local MERGED_DONE
+    MERGED_DONE="$(find . -maxdepth 1 -name "video_part_minute_[0-9][0-9][0-9]_${NCNN_METHOD}_*_merged.mkv.done" | wc -l)"
+    KEPT_PARTS=$((CHUNK_COUNT - MERGED_DONE > 1 ? CHUNK_COUNT - MERGED_DONE : 1))
+    PARTS_TEXT="${KEPT_PARTS} merged parts (all kept without -E)"
+  fi
+  PART_BYTES=$((PART_BYTES * KEPT_PARTS))
+  local NEEDED_BYTES=$((VIDEO_BYTES - OLD_CHUNKS_BYTES + PART_BYTES + FREE_SPACE_MARGIN_GB * GB))
+  local FREE_BYTES
+  FREE_BYTES="$(df --output=avail -B1 . | tail -n1 | tr -d ' ')"
+  local NEEDED_GB=$(((NEEDED_BYTES + GB - 1) / GB))
+  local FREE_GB=$((FREE_BYTES / GB))
+  if [ "${FREE_BYTES}" -lt "${NEEDED_BYTES}" ]
+  then
+    error "  not enough free space in ${YELLOW}${PWD}${RED}: about ${YELLOW}${NEEDED_GB} GB${RED} needed, ${YELLOW}${FREE_GB} GB${RED} free (the split copies the whole video, $((VIDEO_BYTES / GB)) GB, minus $((OLD_CHUNKS_BYTES / GB)) GB of earlier chunks; ${PARTS_TEXT} about $((PART_BYTES / GB)) GB; ${FREE_SPACE_MARGIN_GB} GB margin). Free some space or start in another directory"
+    ERROR_CODE="2"
+    failed
+  fi
+  inf "  free space in ${YELLOW}${PWD}${CYAN}: ${YELLOW}${FREE_GB} GB${CYAN}, about ${YELLOW}${NEEDED_GB} GB${CYAN} needed"
+  }
+
 # Profile (OPTIMIZATION) of an encoded part: line 2 of its .done marker; markers of older runs
 # have only the movie name. animation and highmotion (-a, -H, removed 22 Nov) encoded exactly as
 # film (their HandBrake tunes did nothing), so they count as film
@@ -1411,6 +1475,9 @@ METRICS_SAMPLING_PID=$!
 SPLIT_TIME_SEC="60"
 # a video of up to this length is processed as one chunk (001) instead of being split
 NO_SPLIT_MAX_SEC="90"
+# free-space check before the split (checking_free_space): a merged part as % of its raw frames, plus a margin
+FREE_SPACE_MERGED_PERCENT="25"
+FREE_SPACE_MARGIN_GB="2"
 # preparation, analysis, all calculations and information - START
 
 if [ -d "${FILE_NAME}" ]
@@ -1508,6 +1575,7 @@ then
 fi
 # a resumed run continues only chunks split at the same points; the points are saved for the next run
 checking_split_points_file
+checking_free_space "${WHOLE_MOVIE_NAME_ARRAY[*]}.mkv"
 
 if [ -z "${SPLIT_TIMESTAMPS}" ]
 then

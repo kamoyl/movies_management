@@ -516,6 +516,22 @@ assert_contains "-F -s 002 keeps the chunks before 002 and the split points" "${
 OUTPUT="$(run_with_helpers "${FRESH_SETUP}"'; eval "$(sed -n "/^statistics_row_file()/,/^  }/p" "'"${REPO_ROOT}"'/interpolation_nncn")"; echo "My Film" > video_part_minute_002_rife.statistics; SPLIT_PART_START=002; removing_earlier_results; if [ -e video_part_minute_002_rife.statistics ]; then echo "ROW KEPT"; fi' 2>&1)"
 if [[ ${OUTPUT} == *"ROW KEPT"* ]]; then fail "-F removes the saved statistics row of a removed chunk"; else pass "-F removes the saved statistics row of a removed chunk"; fi
 
+echo "checking_free_space (before the split)"
+# a 10 GiB sparse 4K video of 120 s: rife needs 10 + 16.7 (merged part, 25 % of raw) + 2 GiB
+SPACE_SETUP='eval "$(sed -n "/^checking_free_space()/,/^  }/p" "'"${REPO_ROOT}"'/interpolation_nncn")"; rm -rf space; mkdir space; cd space || exit 99; truncate -s 10G film.mkv; VIDEO_LENGTH=120; SPLIT_TIME_SEC=60; FREE_SPACE_MERGED_PERCENT=25; FREE_SPACE_MARGIN_GB=2; NCNN_METHOD=rife; FINAL_ENCODING=yes; INTERMEDIATE_CODEC=x264_lossless; ffprobe() { echo "3840,2160,24000/1001,"; }; df() { printf "Avail\n%s\n" "$((20 * 1024 * 1024 * 1024))"; }'
+OUTPUT="$(run_with_helpers "${SPACE_SETUP}"'; checking_free_space film.mkv; echo REACHED' 2>&1)"; STATUS=$?
+assert_status   "too little free space stops the run before the split" 2 "${STATUS}"
+assert_contains "the message says how much is needed and free" "${OUTPUT}" "about 29 GB"
+assert_contains "the message names the free space" "${OUTPUT}" "20 GB"
+OUTPUT="$(run_with_helpers "${SPACE_SETUP}"'; truncate -s 5G video_part_minute_001.mkv; truncate -s 5G video_part_minute_002.mkv; checking_free_space film.mkv; echo REACHED' 2>&1)"
+assert_contains "the chunks of an earlier run count as free (they are overwritten)" "${OUTPUT}" "REACHED"
+OUTPUT="$(run_with_helpers "${SPACE_SETUP}"'; NCNN_METHOD=none; checking_free_space film.mkv; echo REACHED' 2>&1)"
+assert_contains "-N none needs no lossless merged part" "${OUTPUT}" "REACHED"
+OUTPUT="$(run_with_helpers "${SPACE_SETUP}"'; INTERMEDIATE_CODEC=x264_crf10; checking_free_space film.mkv; echo REACHED' 2>&1)"
+assert_contains "a crf10 intermediate codec needs about 12x less for its merged part" "${OUTPUT}" "REACHED"
+OUTPUT="$(run_with_helpers "${SPACE_SETUP}"'; FINAL_ENCODING=no; truncate -s 10G video_part_minute_001.mkv; checking_free_space film.mkv' 2>&1)"
+assert_contains "without -E every merged part is kept, so all are allowed for" "${OUTPUT}" "3 merged parts (all kept without -E)"
+
 echo "statistics row of a chunk finished by a stopped run (saved, written by the next run)"
 ROW_SETUP='for FUNC in statistics_row_file saving_statistics_row loading_statistics_row writing_saved_statistics_row finishing_previous_chunk stopping_after_failed_encode; do eval "$(sed -n "/^${FUNC}()/,/^  }/p" "'"${REPO_ROOT}"'/interpolation_nncn" "'"${REPO_ROOT}"'/.config")"; done; compressing_logs() { :; }; WHOLE_MOVIE_NAME_ARRAY=(S2E1); NCNN_METHOD=rife; FINAL_ENCODING=no; QUALITY_CHECK=no; rm -rf rows; mkdir rows; cd rows || exit 99; TMP=.; LOG=.; : > statistics.txt; PENDING_CHUNK_ID=020; PENDING_STATISTICS_BEFORE_VMAF="020~1~2~3~4~5"; PENDING_STATISTICS_SPACE="9~10"; PENDING_PART_RUNTIME=400; PENDING_STATISTICS_GPUS="2 (redone 1x)"; saving_statistics_row; PENDING_CHUNK_ID=""; PENDING_STATISTICS_ROW=no'
 OUTPUT="$(run_with_helpers "${ROW_SETUP}"'; PENDING_CHUNK_ID=019; PENDING_STATISTICS_BEFORE_VMAF="019~1~1~1~1~1"; PENDING_STATISTICS_SPACE="8~8"; PENDING_PART_RUNTIME=300; PENDING_STATISTICS_GPUS="1,2"; PENDING_STATISTICS_ROW=yes; writing_saved_statistics_row 020; echo "ROWS: $(tr "\n" " " < statistics.txt)"; echo "LEFT: $(ls | tr "\n" " ")"' 2>&1)"
