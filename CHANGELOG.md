@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Misc
 
+- interpolation_nncn: one run per working directory (S37, S48) ([564b81d](https://github.com/kamoyl/movies_management/commit/564b81d8be2724f37f0c8344adc3c610a40562d2) by Kamoyl).
 - interpolation_nncn: check the free space before the split (S49) ([247275b](https://github.com/kamoyl/movies_management/commit/247275bc56af5d3512608d44c077c34e4fbd4ab8) by Kamoyl).
 - BACKLOG: S50 - result of the mpv Dolby Vision check ([5239ce0](https://github.com/kamoyl/movies_management/commit/5239ce05395724b195c0bcca26ec5030a4941388) by Kamoyl).
 - BACKLOG: S50 research - carry Dolby Vision over to the output ([8ad4f4f](https://github.com/kamoyl/movies_management/commit/8ad4f4f885a5cdfd5066a6476c893ae0e526b99b) by Kamoyl).
