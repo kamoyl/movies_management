@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Misc
 
+- interpolation_nncn: free space at the destination before the join (Planned 10) ([67439a0](https://github.com/kamoyl/movies_management/commit/67439a0ad9390e2a57e32f36bb8f5dddceafc5f7) by Kamoyl).
 - interpolation_nncn: a run stopped by the lock no longer cleans the working run's chunks ([a1da9b9](https://github.com/kamoyl/movies_management/commit/a1da9b98385948ddbf1b1f12c0f9e1b0ac7b54ba) by Kamoyl).
 - interpolation_nncn: the run lock with flock (S37 follow-up) ([b0c6407](https://github.com/kamoyl/movies_management/commit/b0c640718341d503eeb64ed696c226e2e71f5135) by Kamoyl).
 - interpolation_nncn: one run per working directory (S37, S48) ([564b81d](https://github.com/kamoyl/movies_management/commit/564b81d8be2724f37f0c8344adc3c610a40562d2) by Kamoyl).
