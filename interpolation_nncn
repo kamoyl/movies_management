@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
-# ToDo and history: README.md, "Planned (in agreed order)" and "Early ToDo list"
-# Documentation and helpers (links, GPU tuning, HDR/SDR, tone mapping, VMAF): see README.md, "Interpolation reference notes"
+# ToDo and history: docs/performance.md, "Planned (in agreed order)" and "Early ToDo list"
+# Documentation and helpers (links, GPU tuning, HDR/SDR, tone mapping, VMAF): see docs/reference_notes.md
 
 # Bash reads a running script from the file piece by piece, so editing it during a run (even indentation)
 # made bash continue mid-line ("syntax error near unexpected token"). Inside { ... exit; } the whole

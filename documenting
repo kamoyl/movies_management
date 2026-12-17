@@ -7,7 +7,7 @@
 #   settings            - the NAME="${NAME:-default}" lines of .config_video and .config, with the
 #                         comment block above each (a setting without one stops the build), and
 #                         whether -S passes it to the service (its --setenv list)
-#   measurements        - the "State over time" table of README.md
+#   measurements        - the "State over time" table of docs/performance.md
 #   version             - the commit the PDF was built from (marked "+ changes" when not clean)
 # Prerequisites are checked before anything is written; the build runs in its own work directory
 # (tmp/tmp-documenting_<timestamp>), removed at the end unless -k.
@@ -239,7 +239,7 @@ then
   exit 1
 fi
 
-# measurements: the "State over time" table of README.md (the first number of a cell, "-" = none);
+# measurements: the "State over time" table of docs/performance.md (the first number of a cell, "-" = none);
 # rows without a time in seconds (e.g. the work time) are left out
 if ! awk "${TEX_ESCAPING}"'
 /^\| Step \| Baseline/ {
@@ -275,9 +275,9 @@ table && /[0-9]+ s/ {
   rows++
 }
 END { if (rows == 0) exit 1 }
-' CSV="${GENERATED}/state_over_time.csv" LEGEND="${GENERATED}/state_over_time_legend.tex" "${SCRIPTS_HOME}/README.md"
+' CSV="${GENERATED}/state_over_time.csv" LEGEND="${GENERATED}/state_over_time_legend.tex" "${SCRIPTS_HOME}/docs/performance.md"
 then
-  echo "ERROR: the \"State over time\" table was not found in README.md" 1>&2
+  echo "ERROR: the \"State over time\" table was not found in docs/performance.md" 1>&2
   exit 1
 fi
 

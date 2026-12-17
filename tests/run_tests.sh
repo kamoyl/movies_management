@@ -1335,7 +1335,7 @@ assert_contains "a method continued on the next line is one row, without a link 
 assert_not_contains "the codecs of -c are not methods" "$(cat "${GENERATED}/methods.tex" 2> /dev/null)" 'texttt{av1}'
 assert_contains "the sub-options (-c, -g, -M) are rows too" "$(grep -c 'texttt{-[cgM]}' "${GENERATED}/options.tex" 2> /dev/null)" "3"
 assert_contains "-S tells which settings reach the service" "$(cat "${GENERATED}/settings.tex" 2> /dev/null)" 'PNG\_COMPRESSION\_LEVEL}\newline{\scriptsize .config\_video} & \texttt{1} & yes'
-if grep -q ';nan;' "${GENERATED}/state_over_time.csv" 2> /dev/null && [ "$(wc -l < "${GENERATED}/state_over_time.csv")" -ge 8 ]; then pass "the README table becomes chart data, empty cells as nan"; else fail "the README table becomes chart data, empty cells as nan"; fi
+if grep -q ';nan;' "${GENERATED}/state_over_time.csv" 2> /dev/null && [ "$(wc -l < "${GENERATED}/state_over_time.csv")" -ge 8 ]; then pass "the "State over time" table becomes chart data, empty cells as nan"; else fail "the "State over time" table becomes chart data, empty cells as nan"; fi
 printf '\nUNDOCUMENTED_SETTING="${UNDOCUMENTED_SETTING:-1}"\n' >> "${DOC_DIR}/.config_video"
 OUTPUT="$("${DOC_DIR}/documenting" -g 2>&1)"
 assert_status "a setting without a comment stops the build" 1 $?

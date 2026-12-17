@@ -1240,7 +1240,7 @@ interpolating_extracted_frames()
 # Codec of the intermediate video made from the processed frames (HandBrake encodes the final video later).
 # Can be overridden from the environment, e.g. INTERMEDIATE_CODEC=ffv1 ./interpolation_nncn ...
 # Size per 60 s chunk at 3840x1600, 50 fps (3000 frames); VMAF against the source frames
-# (details: README, "Performance optimization"):
+# (details: docs/performance.md):
 #   x264_lossless - libx264 -qp 0 -preset ultrafast: lossless, fastest, ~10.9 GB
 #   ffv1          - lossless, slower, about 0.8x the size of x264_lossless
 #   x264_crf10    - libx264 -crf 10 -preset veryfast: ~900 MB, VMAF 97.9

@@ -189,7 +189,7 @@ a clean environment, so a setting it does not receive falls back to its default 
 \section{Measurements}\label{sec:measurements}
 
 Average time per chunk and step, generated from the ``State over time'' table of
-\texttt{README.md} (4K HDR, about 50 chunks per column; empty: not measured then). The last column is
+\texttt{docs/performance.md} (4K HDR, about 50 chunks per column; empty: not measured then). The last column is
 a different film with the same options, so it shows the trend rather than an exact comparison.
 Background steps overlap the next chunk, so the steps do not add up to the chunk total.
 
@@ -217,7 +217,7 @@ Background steps overlap the next chunk, so the steps do not add up to the chunk
   \input{generated/state_over_time_legend.tex}
 \end{axis}
 \end{tikzpicture}
-\caption{Time per chunk over the optimisation rounds (from \texttt{README.md}).}
+\caption{Time per chunk over the optimisation rounds (from \texttt{docs/performance.md}).}
 \label{fig:state}
 \end{figure}
 
@@ -232,7 +232,7 @@ repositories.
   \item \textbf{Every result is either finished or absent.} A chunk is marked \texttt{.done} only after
     its checks; anything unfinished is redone, never trusted.
   \item \textbf{Measure, then decide.} Each change is checked against real runs; the measurements
-    stay in the repository (\texttt{README.md}) and feed this document.
+    stay in the repository (\texttt{docs/performance.md}) and feed this document.
   \item \textbf{One source for every fact.} Options, settings and measurements are read from where
     they are defined; a second, hand-written copy would drift away.
   \item \textbf{Security and the least privilege.} A background run (\texttt{-S}) is a systemd
