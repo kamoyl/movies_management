@@ -532,6 +532,18 @@ assert_contains "a crf10 intermediate codec needs about 12x less for its merged 
 OUTPUT="$(run_with_helpers "${SPACE_SETUP}"'; FINAL_ENCODING=no; truncate -s 10G video_part_minute_001.mkv; checking_free_space film.mkv' 2>&1)"
 assert_contains "without -E every merged part is kept, so all are allowed for" "${OUTPUT}" "3 merged parts (all kept without -E)"
 
+echo "free space at the destination before the join (README Planned 10)"
+DEST_SETUP='eval "$(sed -n "/^checking_destination_space()/,/^  }/p" "'"${REPO_ROOT}"'/interpolation_nncn")"; rm -rf dest; mkdir -p dest/ready; cd dest || exit 99; FINAL_VIDEO_FILE="$PWD/ready/Film.mkv"; VIDEO_LENGTH=1000; FREE_SPACE_MARGIN_GB=2; truncate -s 6G p1.mkv; truncate -s 4G p2.mkv; printf "%s" "{\"tracks\":[{\"id\":0,\"type\":\"video\",\"properties\":{\"tag_number_of_bytes\":\"99999999999\"}},{\"id\":1,\"type\":\"audio\",\"properties\":{\"tag_number_of_bytes\":\"4294967296\"}},{\"id\":3,\"type\":\"subtitles\",\"properties\":{}}]}" > tracks.json; df() { printf "Avail\n%s\n" "${DEST_FREE}"; }'
+OUTPUT="$(run_with_helpers "${DEST_SETUP}"'; DEST_FREE=$((20 * 1024 * 1024 * 1024)); checking_destination_space tracks.json "1,3" p1.mkv p2.mkv; echo REACHED' 2>&1)"
+assert_contains "enough space: the join goes on" "${OUTPUT}" "REACHED"
+assert_contains "the parts, the source tracks (tagged, untagged at 1 MB/s; video not counted) and the margin are counted" "${OUTPUT}" "about 16 GB needed, 20 GB free (10 GB encoded parts, 4 GB audio and subtitles of the source, 1 of them without a size tag, counted at 1 MB/s, 2 GB margin)"
+OUTPUT="$(run_with_helpers "${DEST_SETUP}"'; DEST_FREE=$((15 * 1024 * 1024 * 1024)); checking_destination_space tracks.json "1,3" p1.mkv p2.mkv; echo REACHED' 2>&1)"; STATUS=$?
+assert_status   "too little space stops before the join" 1 "${STATUS}"
+assert_contains "and says the parts are kept and the same command joins them" "${OUTPUT}" "The encoded parts are kept: free some space there (or set DESTINATION_DIR) and run the same command again: the finished chunks are skipped and only joined"
+OUTPUT="$(run_with_helpers "${DEST_SETUP}"'; DEST_FREE=$((13 * 1024 * 1024 * 1024)); checking_destination_space tracks.json ",1" p1.mkv p2.mkv; echo REACHED' 2>&1)"
+assert_contains "no subtitles or no audio (an empty ID) is fine" "${OUTPUT}" "about 16 GB needed, 13 GB free (10 GB encoded parts, 4 GB audio"
+if grep -B1 '^  local JOIN_ARGUMENTS=' "${REPO_ROOT}/interpolation_nncn" | grep -q '^  checking_destination_space '; then pass "the join checks the destination right before mkvmerge"; else fail "the join checks the destination right before mkvmerge"; fi
+
 echo "checking_working_directory and the run lock (one run per directory, S37/S48)"
 WORKDIR_SETUP='for FUNC in checking_working_directory taking_run_lock releasing_run_lock; do eval "$(sed -n "/^${FUNC}()/,/^  }/p" "'"${REPO_ROOT}"'/interpolation_nncn")"; done; RUN_LOCK_FILE=.interpolation_nncn.lock; rm -rf wdir; mkdir wdir; cd wdir || exit 99; printf "My Film\nfilm\n" > video_part_minute_001_rife_48_encoded.mkv.done; echo "My Film" > video_part_minute_002_rife_48_merged.mkv.done'
 OUTPUT="$(run_with_helpers "${WORKDIR_SETUP}"'; checking_working_directory "My Film"; echo REACHED' 2>&1)"
