@@ -541,6 +541,10 @@ fi
 # a lock file could let two later runs lock two different files.
 RUN_LOCK_FILE=".interpolation_nncn.lock"
 RUN_LOCK_FD=""
+RUN_LOCK_FLOCK_MISSING="no"
+# yes once both checks of checking_working_directory passed: only then the directory is this run's,
+# and a stop may clean its unfinished chunks (before, they may be another run's or another movie's)
+WORKING_DIRECTORY_CHECKED="no"
 
 # checking_working_directory MOVIE - stops (exit 2) before any work when the current directory is
 # taken: by another run still working here (S37: RUN_LOCK_FILE is locked; also by its leftover
@@ -598,9 +602,19 @@ checking_working_directory()
 # descriptor (the kernel drops the lock also when the run is killed). Without flock: no lock.
 taking_run_lock()
 {
+  # taken already (at the start, before the movie name was known): only the movie is updated
+  if [ -n "${RUN_LOCK_FD}" ]
+  then
+    printf '%s\n' "$$" "${1}" > "${RUN_LOCK_FILE}"
+    return 0
+  fi
   if ! type flock > /dev/null 2>&1
   then
-    warn "  flock is missing: no lock of ${PWD} (one run per directory is not guarded)"
+    if [[ ${RUN_LOCK_FLOCK_MISSING} != yes ]]
+    then
+      warn "  flock is missing: no lock of ${PWD} (one run per directory is not guarded)"
+      RUN_LOCK_FLOCK_MISSING="yes"
+    fi
     return 0
   fi
   exec {RUN_LOCK_FD}<> "${RUN_LOCK_FILE}"
@@ -1019,7 +1033,13 @@ cleaning_after_interrupt()
   local WORK_ITEM
   removing_work_files "${TMP}" "${TMP_OUT}"
   # the current directory: source chunks, and parts which were not finished (no .done marker);
-  # a movie too short to be split is processed under its own name
+  # a movie too short to be split is processed under its own name. Only once the directory is this
+  # run's: a run stopped by the lock or by another movie's parts must not remove their chunks
+  if [[ ${WORKING_DIRECTORY_CHECKED} != yes ]]
+  then
+    inf "  removed ${YELLOW}0${CYAN} items in ${YELLOW}${PWD}${CYAN}: the directory is not this run's"
+    return
+  fi
   for WORK_ITEM in video_part_minute_[0-9][0-9][0-9]*.mkv "${MOVIE_NAME_ARRAY[*]}_${NCNN_METHOD}_"*.mkv
   do
     if [ -f "${WORK_ITEM}" ] && [ ! -e "${WORK_ITEM}.done" ]
@@ -1565,6 +1585,13 @@ PENDING_CHUNK_ID=""
 PENDING_STATISTICS_ROW="no"
 PART_ENCODING_PID=""
 
+# one run per directory (S37): the lock before anything of this run starts, so a run stopped by it
+# (or by Ctrl+C before the checks) leaves the working run's files alone; the name of a Blu-ray folder
+# or mp4 is updated below, once known
+checking_working_directory ""
+LOCK_MOVIE_NAME="${FILE_NAME%.mkv}"
+taking_run_lock "${LOCK_MOVIE_NAME%.mp4}"
+
 cleaning_earlier_runs
 # marks the work directories as this run's, for cleaning_earlier_runs of a later run; not with -k,
 # whose intermediates are kept on purpose
@@ -1599,9 +1626,10 @@ WHOLE_MOVIE_NAME_ARRAY=("${FILE_NAME%.mkv}")
 FILE_NAME_EXTENSION=${FILE_NAME: (-3)}
 # for the report of all runs of the movie (exporting_video_report)
 echo "${WHOLE_MOVIE_NAME_ARRAY[*]}" > "${TMP}/movie_name"
-# one run per directory, and no finished parts of another movie in it (S37, S48)
+# no finished parts of another movie in the directory (S48; the lock is held already)
 checking_working_directory "${WHOLE_MOVIE_NAME_ARRAY[*]}"
 taking_run_lock "${WHOLE_MOVIE_NAME_ARRAY[*]}"
+WORKING_DIRECTORY_CHECKED="yes"
 
 VIDEO_DURATION_RAW=$(ffprobe -v quiet -print_format json -show_format -show_streams "${WHOLE_MOVIE_NAME_ARRAY[*]}.mkv" | jq -r '.format.duration')
 if [[ ! ${VIDEO_DURATION_RAW} =~ ^[0-9]+(\.[0-9]+)?$ ]]
