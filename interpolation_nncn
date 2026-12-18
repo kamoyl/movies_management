@@ -1401,6 +1401,25 @@ encoded_part_codec()
   echo "${CODEC:-av1}"
   }
 
+# all_chunks_encoded LAST_CHUNK_ID - true when every chunk 001..LAST_CHUNK_ID has its final encode
+# for this movie and this encoder (the same test as the skip in the chunk loop); then a resumed
+# -E run needs no split, only the join (BACKLOG S51: the split copied the whole source only to
+# skip every chunk). A part of another encoder is false: the chunk loop encodes it again.
+all_chunks_encoded()
+{
+  local CHUNK_ID
+  local ENCODED_MARKERS
+  for CHUNK_ID in $(seq -w 001 "${1}")
+  do
+    # shellcheck disable=SC2206 # the unquoted * is intentional: the glob finds the marker whatever the fps
+    ENCODED_MARKERS=(video_part_minute_${CHUNK_ID}_${NCNN_METHOD}_*_encoded.mkv.done)
+    if [ ! -e "${ENCODED_MARKERS[0]}" ] || [ ! -s "${ENCODED_MARKERS[0]%.done}" ] || [[ "$(head -n1 "${ENCODED_MARKERS[0]}")" != "${WHOLE_MOVIE_NAME_ARRAY[*]}" ]] || [[ "$(encoded_part_codec "${ENCODED_MARKERS[0]}")" != "${VIDEO_CODEC}" ]]
+    then
+      return 1
+    fi
+  done
+  }
+
 # -N none: the source chunk itself goes to the final encode (no frames, no NCNN, no GPU), after
 # the encode of the chunk before has ended, so one HandBrake runs at a time; the later chunks
 # are split meanwhile. With -Q the encode is compared with the same source chunk.
@@ -1468,7 +1487,7 @@ encoding_source_chunk()
 # Needed: the encoded parts, the source's audio and subtitle tracks (TRACK_IDS, comma separated; their
 # size from the tag_number_of_bytes statistics tag that mkvmerge writes, else 1 MB/s of the video's
 # length, more than any usual audio track), and the margin. The parts are kept, so the same command
-# skips the finished chunks and joins once there is space (it still splits the source first, S51).
+# skips the split and the finished chunks and only joins once there is space (all_chunks_encoded).
 checking_destination_space()
 {
   local TRACKS_JSON="${1}"
@@ -1509,7 +1528,7 @@ checking_destination_space()
   local DETAILS="$((PARTS_BYTES / GB)) GB encoded parts, $((TRACKS_BYTES / GB)) GB audio and subtitles of the source${UNKNOWN_TEXT}, ${FREE_SPACE_MARGIN_GB} GB margin"
   if [[ ! ${FREE_BYTES} =~ ^[0-9]+$ ]] || [ "${FREE_BYTES}" -lt "${NEEDED_BYTES}" ]
   then
-    error "  not enough free space in ${YELLOW}${DESTINATION}${RED} to join: about ${YELLOW}$((NEEDED_BYTES / GB)) GB${RED} needed, ${YELLOW}$((${FREE_BYTES:-0} / GB)) GB${RED} free (${DETAILS}). The encoded parts are kept: free some space there (or set DESTINATION_DIR) and run the same command again: the finished chunks are skipped and only joined"
+    error "  not enough free space in ${YELLOW}${DESTINATION}${RED} to join: about ${YELLOW}$((NEEDED_BYTES / GB)) GB${RED} needed, ${YELLOW}$((${FREE_BYTES:-0} / GB)) GB${RED} free (${DETAILS}). The encoded parts are kept: free some space there (or set DESTINATION_DIR) and run the same command again: with every part encoded it only joins them, without a split"
     ERROR_CODE="1"
     failed
   fi
@@ -1769,26 +1788,42 @@ then
 fi
 # a resumed run continues only chunks split at the same points; the points are saved for the next run
 checking_split_points_file
-checking_free_space "${WHOLE_MOVIE_NAME_ARRAY[*]}.mkv"
 
 if [ -z "${SPLIT_TIMESTAMPS}" ]
+then
+  WHOLE_VIDEO_IN_ONE_CHUNK="yes"
+  LAST_VIDEO_FRAGMENT_ID="001"
+else
+  WHOLE_VIDEO_IN_ONE_CHUNK="no"
+  # one chunk more than split points (commas + 1)
+  LAST_VIDEO_FRAGMENT_ID="$(printf "%03d" "$(( $(tr -cd ',' <<< "${SPLIT_TIMESTAMPS}" | wc -c) + 2 ))")"
+fi
+# every chunk already encoded (e.g. started again after a full destination): no split and no
+# space for it, the chunk loop only skips the chunks and the parts are joined (BACKLOG S51)
+JOIN_ONLY="no"
+if [[ ${RESUME} == yes ]] && [[ ${FINAL_ENCODING} == yes ]] && all_chunks_encoded "${LAST_VIDEO_FRAGMENT_ID}"
+then
+  JOIN_ONLY="yes"
+  SPLITTING_DONE="yes"
+  inf "  all ${YELLOW}${LAST_VIDEO_FRAGMENT_ID}${CYAN} chunks are already encoded: no split, only the join"
+  # chunks of an interrupted split are not needed anymore
+  rm -f -- video_part_minute_[0-9][0-9][0-9].mkv
+else
+  checking_free_space "${WHOLE_MOVIE_NAME_ARRAY[*]}.mkv"
+fi
+
+if [[ ${WHOLE_VIDEO_IN_ONE_CHUNK} == yes ]] && [[ ${JOIN_ONLY} == no ]]
 then
   # mkvmerge without --split copies the whole video into chunk 001 and writes the same
   # log lines as a split, so the chunk loop below works unchanged; after the loop the
   # results are renamed from video_part_minute_001 to the input name
-  WHOLE_VIDEO_IN_ONE_CHUNK="yes"
   if [ "${VIDEO_LENGTH}" -le "${NO_SPLIT_MAX_SEC}" ]
   then
     inf "  video is ${YELLOW}${VIDEO_LENGTH}s${CYAN} long (<= ${NO_SPLIT_MAX_SEC}s), so it is processed as one chunk, without splitting"
   fi
   mkvmerge -o "video_part_minute_001.mkv" "${WHOLE_MOVIE_NAME_ARRAY[*]}.mkv" > "${LOG}/${WHOLE_MOVIE_NAME_ARRAY[*]}_splitting_video.log" 2>&1
   mkvtoolnix_status "$?" "copying the video into one chunk" "${LOG}/${WHOLE_MOVIE_NAME_ARRAY[*]}_splitting_video.log"
-  LAST_VIDEO_FRAGMENT_ID="001"
   SPLITTING_DONE="yes"
-else
-  WHOLE_VIDEO_IN_ONE_CHUNK="no"
-  # one chunk more than split points (commas + 1)
-  LAST_VIDEO_FRAGMENT_ID="$(printf "%03d" "$(( $(tr -cd ',' <<< "${SPLIT_TIMESTAMPS}" | wc -c) + 2 ))")"
 fi
 # 10# forces base 10, otherwise bash reads 008/009 as (invalid) octal numbers
 if [ $((10#${SPLIT_PART_START})) -gt $((10#${LAST_VIDEO_FRAGMENT_ID})) ]
@@ -1797,7 +1832,7 @@ then
   ERROR_CODE="2"
   failed
 fi
-if [[ ${WHOLE_VIDEO_IN_ONE_CHUNK} == no ]]
+if [[ ${WHOLE_VIDEO_IN_ONE_CHUNK} == no ]] && [[ ${JOIN_ONLY} == no ]]
 then
   # chunk 001 starts while the later chunks are still being written (waiting_for_split_chunk)
   inf "  splitting video into ${YELLOW}${LAST_VIDEO_FRAGMENT_ID}${CYAN} chunks of about ${SPLIT_TIME_SEC}s in the background"

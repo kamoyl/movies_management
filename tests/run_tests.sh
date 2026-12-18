@@ -539,10 +539,26 @@ assert_contains "enough space: the join goes on" "${OUTPUT}" "REACHED"
 assert_contains "the parts, the source tracks (tagged, untagged at 1 MB/s; video not counted) and the margin are counted" "${OUTPUT}" "about 16 GB needed, 20 GB free (10 GB encoded parts, 4 GB audio and subtitles of the source, 1 of them without a size tag, counted at 1 MB/s, 2 GB margin)"
 OUTPUT="$(run_with_helpers "${DEST_SETUP}"'; DEST_FREE=$((15 * 1024 * 1024 * 1024)); checking_destination_space tracks.json "1,3" p1.mkv p2.mkv; echo REACHED' 2>&1)"; STATUS=$?
 assert_status   "too little space stops before the join" 1 "${STATUS}"
-assert_contains "and says the parts are kept and the same command joins them" "${OUTPUT}" "The encoded parts are kept: free some space there (or set DESTINATION_DIR) and run the same command again: the finished chunks are skipped and only joined"
+assert_contains "and says the parts are kept and the same command joins them" "${OUTPUT}" "The encoded parts are kept: free some space there (or set DESTINATION_DIR) and run the same command again: with every part encoded it only joins them, without a split"
 OUTPUT="$(run_with_helpers "${DEST_SETUP}"'; DEST_FREE=$((13 * 1024 * 1024 * 1024)); checking_destination_space tracks.json ",1" p1.mkv p2.mkv; echo REACHED' 2>&1)"
 assert_contains "no subtitles or no audio (an empty ID) is fine" "${OUTPUT}" "about 16 GB needed, 13 GB free (10 GB encoded parts, 4 GB audio"
 if grep -B1 '^  local JOIN_ARGUMENTS=' "${REPO_ROOT}/interpolation_nncn" | grep -q '^  checking_destination_space '; then pass "the join checks the destination right before mkvmerge"; else fail "the join checks the destination right before mkvmerge"; fi
+
+echo "a rerun with every chunk encoded only joins (BACKLOG S51)"
+ALLENC_SETUP='for FUNC in all_chunks_encoded encoded_part_codec; do eval "$(sed -n "/^${FUNC}()/,/^  }/p" "'"${REPO_ROOT}"'/interpolation_nncn")"; done; rm -rf allenc; mkdir allenc; cd allenc || exit 99; WHOLE_MOVIE_NAME_ARRAY=("My Film"); NCNN_METHOD=rife; VIDEO_CODEC=av1; for C in 001 002 003; do printf "My Film\nfilm\n" > video_part_minute_${C}_rife_48_encoded.mkv.done; echo data > video_part_minute_${C}_rife_48_encoded.mkv; done'
+OUTPUT="$(run_with_helpers "${ALLENC_SETUP}"'; all_chunks_encoded 003 && echo ALL' 2>&1)"
+assert_contains "every chunk encoded for this movie: only the join" "${OUTPUT}" "ALL"
+OUTPUT="$(run_with_helpers "${ALLENC_SETUP}"'; all_chunks_encoded 004 || echo NOT' 2>&1)"
+assert_contains "a missing last chunk: split as before" "${OUTPUT}" "NOT"
+OUTPUT="$(run_with_helpers "${ALLENC_SETUP}"'; : > video_part_minute_002_rife_48_encoded.mkv; all_chunks_encoded 003 || echo NOT' 2>&1)"
+assert_contains "an empty part in the middle: split as before" "${OUTPUT}" "NOT"
+OUTPUT="$(run_with_helpers "${ALLENC_SETUP}"'; echo Other > video_part_minute_002_rife_48_encoded.mkv.done; all_chunks_encoded 003 || echo NOT' 2>&1)"
+assert_contains "a part of another movie: split as before" "${OUTPUT}" "NOT"
+OUTPUT="$(run_with_helpers "${ALLENC_SETUP}"'; printf "My Film\nfilm\nx265\n" > video_part_minute_003_rife_48_encoded.mkv.done; all_chunks_encoded 003 || echo NOT' 2>&1)"
+assert_contains "a part of another encoder: split as before (it is encoded again)" "${OUTPUT}" "NOT"
+MAIN_FLOW="$(sed -n '/^checking_split_points_file$/,/^  starting_split /p' "${REPO_ROOT}/interpolation_nncn")"
+if grep -q 'all_chunks_encoded "${LAST_VIDEO_FRAGMENT_ID}"' <<< "${MAIN_FLOW}" && [ "$(grep -n 'all_chunks_encoded "' <<< "${MAIN_FLOW}" | cut -d: -f1)" -lt "$(grep -n '^  checking_free_space ' <<< "${MAIN_FLOW}" | cut -d: -f1)" ]; then pass "the check comes before the free space check and the split"; else fail "the check comes before the free space check and the split"; fi
+if grep -q 'JOIN_ONLY} == no ]]$' <<< "$(grep -B0 'WHOLE_VIDEO_IN_ONE_CHUNK} == no ]] && \[\[ ${JOIN_ONLY}' <<< "${MAIN_FLOW}")"; then pass "a join-only run starts no split"; else fail "a join-only run starts no split"; fi
 
 echo "checking_working_directory and the run lock (one run per directory, S37/S48)"
 WORKDIR_SETUP='for FUNC in checking_working_directory taking_run_lock releasing_run_lock; do eval "$(sed -n "/^${FUNC}()/,/^  }/p" "'"${REPO_ROOT}"'/interpolation_nncn")"; done; RUN_LOCK_FILE=.interpolation_nncn.lock; rm -rf wdir; mkdir wdir; cd wdir || exit 99; printf "My Film\nfilm\n" > video_part_minute_001_rife_48_encoded.mkv.done; echo "My Film" > video_part_minute_002_rife_48_merged.mkv.done'
