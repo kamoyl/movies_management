@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Misc
 
+- BACKLOG: close S35 (no tile option) and S54 (-u ignored by v4 models) ([40d29d6](https://github.com/kamoyl/movies_management/commit/40d29d64afdb8b09ee1af90ee33d9ba7f17df7ea) by Kamoyl).
 - interpolation_nncn: a rerun with every chunk encoded only joins (S51) ([2cf577c](https://github.com/kamoyl/movies_management/commit/2cf577c958f4af04254183e44c8e86b74a925ba3) by Kamoyl).
 - BACKLOG: S52, review README and docs/ for outdated parts ([1af698e](https://github.com/kamoyl/movies_management/commit/1af698ebdd7a5faa7da52160ec6994c83b11476d) by Kamoyl).
 - README: split into a short README and docs/ pages ([a725bde](https://github.com/kamoyl/movies_management/commit/a725bdeb26412b6273611038dab4a1a3a8af3da8) by Kamoyl).
