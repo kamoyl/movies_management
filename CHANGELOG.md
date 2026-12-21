@@ -39,6 +39,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Misc
 
+- BACKLOG: S56 broken lines in statistics.txt ([28c3f66](https://github.com/kamoyl/movies_management/commit/28c3f66e5a01adcc34a3c69d23e29f9cf246f395) by Kamoyl).
 - Run lock: the metrics sampler no longer keeps it (BACKLOG S53) ([064ec7b](https://github.com/kamoyl/movies_management/commit/064ec7ba1a4c103ef9c87207301d4dd51b172d95) by Kamoyl).
 - Destination space: estimate untagged tracks by bit rate or codec (BACKLOG S55) ([61c0c52](https://github.com/kamoyl/movies_management/commit/61c0c52fb3c4ce672f469f37be5dab591b6e856a) by Kamoyl).
 - BACKLOG: close S35 (no tile option) and S54 (-u ignored by v4 models) ([40d29d6](https://github.com/kamoyl/movies_management/commit/40d29d64afdb8b09ee1af90ee33d9ba7f17df7ea) by Kamoyl).
