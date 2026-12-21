@@ -34,6 +34,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Documented
 
+- docs: Planned 3 came up again as a clean-sheet idea, stays closed ([479a303](https://github.com/kamoyl/movies_management/commit/479a3030cb2cc835d19ed4446c90c1198375f280) by Kamoyl).
 - docs: -g with interpolation costs +30 % wall time, saves 20 % size ([c9aadee](https://github.com/kamoyl/movies_management/commit/c9aadee7021bc552ae583f02b6aec385f8e7a11a) by Kamoyl).
 
 ### Misc
