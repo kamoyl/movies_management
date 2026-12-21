@@ -576,6 +576,10 @@ assert_contains "the other movies and their part count are named" "${OUTPUT}" "3
 OUTPUT="$(run_with_helpers "${WORKDIR_SETUP}"'; printf "%s\n" 4242 "Other Film" > .interpolation_nncn.lock; flock .interpolation_nncn.lock sleep 30 & sleep 0.2; checking_working_directory "My Film"; echo REACHED' 2>&1)"; STATUS=$?
 assert_status   "a second run in a directory where a run holds the lock stops" 2 "${STATUS}"
 assert_contains "the working run is named with its PID" "${OUTPUT}" "another run is working in ${WORK_DIR}/wdir: Other Film (PID 4242)"
+OUTPUT="$(run_with_helpers "${WORKDIR_SETUP}"'; : > .interpolation_nncn.lock; flock .interpolation_nncn.lock sleep 30 & sleep 0.2; checking_working_directory "My Film"; echo REACHED' 2>&1)"; STATUS=$?
+assert_status   "an emptied lock still held by leftover programs of an ended run stops (BACKLOG S53)" 2 "${STATUS}"
+assert_contains "and says so, not \"(PID )\"" "${OUTPUT}" "a run that ended in ${WORK_DIR}/wdir left programs that still hold its lock; wait a moment, or find and stop them: fuser -v .interpolation_nncn.lock"
+if grep -B6 '^  metrics_sampling "' "${REPO_ROOT}/interpolation_nncn" | grep -q 'exec {RUN_LOCK_FD}>&-'; then pass "the metrics sampler does not keep the run lock (BACKLOG S53)"; else fail "the metrics sampler does not keep the run lock (BACKLOG S53)"; fi
 OUTPUT="$(run_with_helpers "${WORKDIR_SETUP}"'; printf "%s\n" "$$" "Other Film" > .interpolation_nncn.lock; checking_working_directory "My Film"; echo REACHED' 2>&1)"
 assert_contains "the lock file of a stopped run (not locked any more) is ignored" "${OUTPUT}" "REACHED"
 OUTPUT="$(run_with_helpers "${WORKDIR_SETUP}"'; taking_run_lock "My Film"; echo "LOCK: $(tr "\n" "|" < .interpolation_nncn.lock)"; bash -c "flock -n .interpolation_nncn.lock true" || echo HELD; releasing_run_lock; bash -c "flock -n .interpolation_nncn.lock true" && echo FREED; if [ ! -s .interpolation_nncn.lock ]; then echo EMPTIED; fi' 2>&1)"
@@ -900,8 +904,8 @@ assert_contains "and says why" "${OUTPUT}" "the directory is not this run's"
 assert_contains "but removes its own frames" "${OUTPUT}" "TMP: tmp: statistics.txt timeline.csv  tmp_out: "
 OUTPUT="$(run_with_helpers "${INTERRUPT_SETUP}"'; WORKING_DIRECTORY_CHECKED=no; METRICS_SAMPLING_PID=123; BEFORE="$(ls | tr "\n" " ")"; trap '"'"'exiting_function; echo "SAME: $([[ "$(ls | tr "\n" " ")" == "${BEFORE}" ]] && echo yes)"'"'"' EXIT; exit 2' 2>&1)"
 assert_contains "a run stopped by the lock or another movie's parts (exit 2) leaves the directory's chunks alone" "${OUTPUT}" "SAME: yes"
-MAIN_ORDER="$(grep -n -e '^checking_working_directory ""' -e '^metrics_sampling ' -e '^cleaning_earlier_runs$' -e '^checking_working_directory "${WHOLE' -e '^WORKING_DIRECTORY_CHECKED="yes"' "${REPO_ROOT}/interpolation_nncn" | cut -d: -f2- | cut -c1-30 | tr "\n" "|")"
-assert_contains "the lock is taken before the run starts anything, the directory is the run's only after both checks" "${MAIN_ORDER}" 'checking_working_directory ""|cleaning_earlier_runs|metrics_sampling "${TMP}/metri|checking_working_directory "${|WORKING_DIRECTORY_CHECKED="yes|'
+MAIN_ORDER="$(grep -n -e '^checking_working_directory ""' -e '^  metrics_sampling "' -e '^cleaning_earlier_runs$' -e '^checking_working_directory "${WHOLE' -e '^WORKING_DIRECTORY_CHECKED="yes"' "${REPO_ROOT}/interpolation_nncn" | cut -d: -f2- | cut -c1-30 | tr "\n" "|")"
+assert_contains "the lock is taken before the run starts anything, the directory is the run's only after both checks" "${MAIN_ORDER}" 'checking_working_directory ""|cleaning_earlier_runs|  metrics_sampling "${TMP}/met|checking_working_directory "${|WORKING_DIRECTORY_CHECKED="yes|'
 OUTPUT="$(run_with_helpers "${INTERRUPT_SETUP}"'; MOVIE_NAME_ARRAY=("Short Film"); echo p > "Short Film_rife_48_merged.mkv"; echo p > "Short Film_rife_48_encoded.mkv"; echo F > "Short Film_rife_48_encoded.mkv.done"; trap '"'"'echo "LEFT: $(ls | grep Short | tr "\n" " ")"'"'"' EXIT; exit_function' 2>&1)"
 assert_contains "Ctrl+C on an unsplit movie removes only its unfinished part" "${OUTPUT}" "LEFT: Short Film_rife_48_encoded.mkv Short Film_rife_48_encoded.mkv.done "
 

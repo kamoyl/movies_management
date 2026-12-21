@@ -561,6 +561,13 @@ checking_working_directory()
   then
     LOCK_PID="$(sed -n 1p "${RUN_LOCK_FILE}")"
     LOCK_MOVIE="$(sed -n 2p "${RUN_LOCK_FILE}")"
+    # emptied: that run ended, but programs it started still hold the inherited lock
+    if [ -z "${LOCK_PID}" ]
+    then
+      error "  a run that ended in ${YELLOW}${PWD}${RED} left programs that still hold its lock; wait a moment, or find and stop them: ${YELLOW}fuser -v ${RUN_LOCK_FILE}${RED}"
+      ERROR_CODE="2"
+      failed
+    fi
     error "  another run is working in ${YELLOW}${PWD}${RED}: ${YELLOW}${LOCK_MOVIE}${RED} (PID ${LOCK_PID}); wait for it, stop it (and its leftover programs), or start in another directory"
     ERROR_CODE="2"
     failed
@@ -1724,8 +1731,16 @@ fi
 start_time_collecting
 START_TIME_WHOLE=${START_TIME}
 # system metrics of the run every METRICS_INTERVAL_SEC (5) seconds, for the report and the memory
-# check before each final encode; stopped at the end, or by stop_background_jobs
-metrics_sampling "${TMP}/metrics.csv" HandBrakeCLI ffmpeg "${NCNN_METHOD}-ncnn-vulkan" mkvmerge &
+# check before each final encode; stopped at the end, or by stop_background_jobs. It does not keep
+# the inherited lock descriptor (BACKLOG S53): its last sleep outlives the kill, and with the lock it
+# refused a new run for up to METRICS_INTERVAL_SEC after this one ended
+(
+  if [ -n "${RUN_LOCK_FD}" ]
+  then
+    exec {RUN_LOCK_FD}>&-
+  fi
+  metrics_sampling "${TMP}/metrics.csv" HandBrakeCLI ffmpeg "${NCNN_METHOD}-ncnn-vulkan" mkvmerge
+) &
 METRICS_SAMPLING_PID=$!
 SPLIT_TIME_SEC="60"
 # a video of up to this length is processed as one chunk (001) instead of being split
