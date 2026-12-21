@@ -1481,18 +1481,24 @@ encoding_source_chunk()
   saving_statistics_row
   }
 
-# checking_destination_space TRACKS_JSON TRACK_IDS PART... - stops (exit 1) before the join when the
-# destination has too little free space for the joined movie (README Planned 10: on 22 Nov the join of
-# Project Hail Mary failed on a full /media/ready, and the run had to be started again only to join).
-# Needed: the encoded parts, the source's audio and subtitle tracks (TRACK_IDS, comma separated; their
-# size from the tag_number_of_bytes statistics tag that mkvmerge writes, else 1 MB/s of the video's
-# length, more than any usual audio track), and the margin. The parts are kept, so the same command
-# skips the split and the finished chunks and only joins once there is space (all_chunks_encoded).
+# checking_destination_space TRACKS_JSON SOURCE TRACK_IDS PART... - stops (exit 1) before the join when
+# the destination has too little free space for the joined movie (README Planned 10: on 22 Nov the join
+# of Project Hail Mary failed on a full /media/ready, and the run had to be started again only to join).
+# Needed: the encoded parts, the source's audio and subtitle tracks (TRACK_IDS, comma separated) and the
+# margin. A track's size comes from the tag_number_of_bytes statistics tag that mkvmerge writes; without
+# it (older files) it is estimated over the video's length (BACKLOG S55: 1 MB/s for every untagged track
+# counted 9 GB for Brain Donors' 0.2 GB and refused a join that fitted): the tag_bps tag; AC3/E-AC3 the
+# bit rate in their header (constant bit rate, read by ffprobe); other lossy audio and AC3 without it
+# 80 KB/s (640 kbit/s, the AC3 maximum);
+# text subtitles 2 KB/s, image subtitles 32 KB/s (8x the most seen in the library on 21 Dec: 4 KB/s);
+# anything else (lossless audio, e.g. TrueHD) 1 MB/s. The parts are kept, so the same command skips the
+# split and the finished chunks and only joins once there is space (all_chunks_encoded).
 checking_destination_space()
 {
   local TRACKS_JSON="${1}"
-  local TRACK_IDS="${2}"
-  shift 2
+  local SOURCE="${2}"
+  local TRACK_IDS="${3}"
+  shift 3
   local DESTINATION="${FINAL_VIDEO_FILE%/*}"
   local GB=$((1024 * 1024 * 1024))
   local MB=$((1024 * 1024))
@@ -1503,15 +1509,51 @@ checking_destination_space()
     PARTS_BYTES=$((PARTS_BYTES + $(stat -c %s -- "${PART}")))
   done
   local TRACKS_BYTES=0
+  local ESTIMATED_TRACKS=0
   local UNKNOWN_TRACKS=0
   local TRACK_ID
   local TRACK_BYTES
+  local TRACK_BPS
+  local CODEC_ID
+  local BYTES_PER_SECOND
   for TRACK_ID in ${TRACK_IDS//,/ }
   do
     TRACK_BYTES="$(jq -r --argjson id "${TRACK_ID}" '.tracks[] | select(.id == $id) | .properties.tag_number_of_bytes // empty' "${TRACKS_JSON}")"
     if [[ ${TRACK_BYTES} =~ ^[0-9]+$ ]]
     then
       TRACKS_BYTES=$((TRACKS_BYTES + TRACK_BYTES))
+      continue
+    fi
+    TRACK_BPS="$(jq -r --argjson id "${TRACK_ID}" '.tracks[] | select(.id == $id) | .properties.tag_bps // empty' "${TRACKS_JSON}")"
+    CODEC_ID="$(jq -r --argjson id "${TRACK_ID}" '.tracks[] | select(.id == $id) | .properties.codec_id // empty' "${TRACKS_JSON}")"
+    # mkvmerge track IDs of a Matroska file are its stream indexes in ffprobe
+    if [[ ! ${TRACK_BPS} =~ ^[0-9]+$ ]] && [[ ${CODEC_ID} == A_AC3 || ${CODEC_ID} == A_EAC3 ]]
+    then
+      TRACK_BPS="$(ffprobe -v error -select_streams "${TRACK_ID}" -show_entries stream=bit_rate -of csv=p=0 -- "${SOURCE}" 2>/dev/null | head -n1)"
+    fi
+    if [[ ${TRACK_BPS} =~ ^[0-9]+$ ]] && [ "${TRACK_BPS}" -gt 0 ]
+    then
+      BYTES_PER_SECOND=$((TRACK_BPS / 8))
+    else
+      case "${CODEC_ID}" in
+        A_AAC*|A_OPUS|A_VORBIS|A_MPEG/L*|A_AC3)
+          BYTES_PER_SECOND=$((80 * 1024))
+          ;;
+        S_TEXT/*)
+          BYTES_PER_SECOND=$((2 * 1024))
+          ;;
+        S_HDMV/PGS|S_VOBSUB)
+          BYTES_PER_SECOND=$((32 * 1024))
+          ;;
+        *)
+          BYTES_PER_SECOND=""
+          ;;
+      esac
+    fi
+    if [ -n "${BYTES_PER_SECOND}" ]
+    then
+      TRACKS_BYTES=$((TRACKS_BYTES + VIDEO_LENGTH * BYTES_PER_SECOND))
+      ESTIMATED_TRACKS=$((ESTIMATED_TRACKS + 1))
     else
       TRACKS_BYTES=$((TRACKS_BYTES + VIDEO_LENGTH * MB))
       UNKNOWN_TRACKS=$((UNKNOWN_TRACKS + 1))
@@ -1521,9 +1563,13 @@ checking_destination_space()
   local FREE_BYTES
   FREE_BYTES="$(df --output=avail -B1 -- "${DESTINATION}" | tail -n1 | tr -d ' ')"
   local UNKNOWN_TEXT=""
+  if [ "${ESTIMATED_TRACKS}" -gt 0 ]
+  then
+    UNKNOWN_TEXT=", ${ESTIMATED_TRACKS} of them without a size tag, estimated from bit rate or codec"
+  fi
   if [ "${UNKNOWN_TRACKS}" -gt 0 ]
   then
-    UNKNOWN_TEXT=", ${UNKNOWN_TRACKS} of them without a size tag, counted at 1 MB/s"
+    UNKNOWN_TEXT+=", ${UNKNOWN_TRACKS} of them of unknown size, counted at 1 MB/s"
   fi
   local DETAILS="$((PARTS_BYTES / GB)) GB encoded parts, $((TRACKS_BYTES / GB)) GB audio and subtitles of the source${UNKNOWN_TEXT}, ${FREE_SPACE_MARGIN_GB} GB margin"
   if [[ ! ${FREE_BYTES} =~ ^[0-9]+$ ]] || [ "${FREE_BYTES}" -lt "${NEEDED_BYTES}" ]
@@ -1608,7 +1654,7 @@ joining_encoded_parts()
   else
     SOURCE_TRACKS+=(--no-subtitles)
   fi
-  checking_destination_space "${SOURCE_TRACKS_JSON}" "${SOURCE_AUDIO_IDS},${SOURCE_SUBTITLE_IDS}" "${ENCODED_PARTS[@]}"
+  checking_destination_space "${SOURCE_TRACKS_JSON}" "${SOURCE_FILE}" "${SOURCE_AUDIO_IDS},${SOURCE_SUBTITLE_IDS}" "${ENCODED_PARTS[@]}"
   local JOIN_ARGUMENTS=(--no-audio --no-subtitles "${ENCODED_PARTS[0]}")
   local ENCODED_PART
   for ENCODED_PART in "${ENCODED_PARTS[@]:1}"

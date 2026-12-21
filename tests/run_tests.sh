@@ -534,14 +534,20 @@ assert_contains "without -E every merged part is kept, so all are allowed for" "
 
 echo "free space at the destination before the join (README Planned 10)"
 DEST_SETUP='eval "$(sed -n "/^checking_destination_space()/,/^  }/p" "'"${REPO_ROOT}"'/interpolation_nncn")"; rm -rf dest; mkdir -p dest/ready; cd dest || exit 99; FINAL_VIDEO_FILE="$PWD/ready/Film.mkv"; VIDEO_LENGTH=1000; FREE_SPACE_MARGIN_GB=2; truncate -s 6G p1.mkv; truncate -s 4G p2.mkv; printf "%s" "{\"tracks\":[{\"id\":0,\"type\":\"video\",\"properties\":{\"tag_number_of_bytes\":\"99999999999\"}},{\"id\":1,\"type\":\"audio\",\"properties\":{\"tag_number_of_bytes\":\"4294967296\"}},{\"id\":3,\"type\":\"subtitles\",\"properties\":{}}]}" > tracks.json; df() { printf "Avail\n%s\n" "${DEST_FREE}"; }'
-OUTPUT="$(run_with_helpers "${DEST_SETUP}"'; DEST_FREE=$((20 * 1024 * 1024 * 1024)); checking_destination_space tracks.json "1,3" p1.mkv p2.mkv; echo REACHED' 2>&1)"
+OUTPUT="$(run_with_helpers "${DEST_SETUP}"'; DEST_FREE=$((20 * 1024 * 1024 * 1024)); checking_destination_space tracks.json source.mkv "1,3" p1.mkv p2.mkv; echo REACHED' 2>&1)"
 assert_contains "enough space: the join goes on" "${OUTPUT}" "REACHED"
-assert_contains "the parts, the source tracks (tagged, untagged at 1 MB/s; video not counted) and the margin are counted" "${OUTPUT}" "about 16 GB needed, 20 GB free (10 GB encoded parts, 4 GB audio and subtitles of the source, 1 of them without a size tag, counted at 1 MB/s, 2 GB margin)"
-OUTPUT="$(run_with_helpers "${DEST_SETUP}"'; DEST_FREE=$((15 * 1024 * 1024 * 1024)); checking_destination_space tracks.json "1,3" p1.mkv p2.mkv; echo REACHED' 2>&1)"; STATUS=$?
+assert_contains "the parts, the source tracks (tagged, untagged at 1 MB/s; video not counted) and the margin are counted" "${OUTPUT}" "about 16 GB needed, 20 GB free (10 GB encoded parts, 4 GB audio and subtitles of the source, 1 of them of unknown size, counted at 1 MB/s, 2 GB margin)"
+OUTPUT="$(run_with_helpers "${DEST_SETUP}"'; DEST_FREE=$((15 * 1024 * 1024 * 1024)); checking_destination_space tracks.json source.mkv "1,3" p1.mkv p2.mkv; echo REACHED' 2>&1)"; STATUS=$?
 assert_status   "too little space stops before the join" 1 "${STATUS}"
 assert_contains "and says the parts are kept and the same command joins them" "${OUTPUT}" "The encoded parts are kept: free some space there (or set DESTINATION_DIR) and run the same command again: with every part encoded it only joins them, without a split"
-OUTPUT="$(run_with_helpers "${DEST_SETUP}"'; DEST_FREE=$((13 * 1024 * 1024 * 1024)); checking_destination_space tracks.json ",1" p1.mkv p2.mkv; echo REACHED' 2>&1)"
+OUTPUT="$(run_with_helpers "${DEST_SETUP}"'; DEST_FREE=$((13 * 1024 * 1024 * 1024)); checking_destination_space tracks.json source.mkv ",1" p1.mkv p2.mkv; echo REACHED' 2>&1)"
 assert_contains "no subtitles or no audio (an empty ID) is fine" "${OUTPUT}" "about 16 GB needed, 13 GB free (10 GB encoded parts, 4 GB audio"
+ESTIMATE_SETUP='printf "%s" "{\"tracks\":[{\"id\":1,\"type\":\"audio\",\"properties\":{\"codec_id\":\"A_AC3\"}},{\"id\":2,\"type\":\"subtitles\",\"properties\":{\"codec_id\":\"S_TEXT/UTF8\"}},{\"id\":4,\"type\":\"audio\",\"properties\":{\"codec_id\":\"A_AAC\"}},{\"id\":5,\"type\":\"subtitles\",\"properties\":{\"codec_id\":\"S_HDMV/PGS\"}},{\"id\":6,\"type\":\"audio\",\"properties\":{\"codec_id\":\"A_TRUEHD\"}}]}" > estimate.json; ffprobe() { if [[ "$*" == *"-select_streams 1 "*source.mkv ]]; then echo 384000; fi; }'
+OUTPUT="$(run_with_helpers "${DEST_SETUP}; ${ESTIMATE_SETUP}"'; DEST_FREE=$((13 * 1024 * 1024 * 1024)); checking_destination_space estimate.json source.mkv "1,2" p1.mkv p2.mkv; echo REACHED' 2>&1)"
+assert_contains "untagged AC3 audio and text subtitles are estimated, not counted at 1 MB/s (BACKLOG S55)" "${OUTPUT}" "REACHED"
+assert_contains "and the message says so" "${OUTPUT}" "about 12 GB needed, 13 GB free (10 GB encoded parts, 0 GB audio and subtitles of the source, 2 of them without a size tag, estimated from bit rate or codec, 2 GB margin)"
+OUTPUT="$(run_with_helpers "${DEST_SETUP}; ${ESTIMATE_SETUP}"'; DEST_FREE=$((20 * 1024 * 1024 * 1024)); checking_destination_space estimate.json source.mkv "1,2,4,5,6" p1.mkv p2.mkv' 2>&1)"
+assert_contains "lossy audio and image subtitles by codec, lossless audio still at 1 MB/s" "${OUTPUT}" "about 13 GB needed, 20 GB free (10 GB encoded parts, 1 GB audio and subtitles of the source, 4 of them without a size tag, estimated from bit rate or codec, 1 of them of unknown size, counted at 1 MB/s, 2 GB margin)"
 if grep -B1 '^  local JOIN_ARGUMENTS=' "${REPO_ROOT}/interpolation_nncn" | grep -q '^  checking_destination_space '; then pass "the join checks the destination right before mkvmerge"; else fail "the join checks the destination right before mkvmerge"; fi
 
 echo "a rerun with every chunk encoded only joins (BACKLOG S51)"
