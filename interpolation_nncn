@@ -1488,6 +1488,36 @@ encoding_source_chunk()
   saving_statistics_row
   }
 
+# estimating_finish CHUNK_ID - after a chunk this run worked on: the estimated end of the run
+# (Planned 11), from the average wall time of this run's chunks so far (ESTIMATE_START_EPOCH:
+# the start of its first chunk, so skipped chunks of a resume do not count) times the chunks left.
+# Only an estimate: chunks differ (scenes, the encode beside the next chunk); the last chunk's
+# encode and the join come on top. Nothing after the last chunk.
+ESTIMATE_START_EPOCH=""
+ESTIMATE_CHUNKS_DONE=0
+estimating_finish()
+{
+  local CHUNK_ID="${1}"
+  ESTIMATE_CHUNKS_DONE=$((ESTIMATE_CHUNKS_DONE + 1))
+  local LEFT=$((10#${LAST_VIDEO_FRAGMENT_ID} - 10#${CHUNK_ID}))
+  if [ "${LEFT}" -le 0 ] || [ -z "${ESTIMATE_START_EPOCH}" ]
+  then
+    return 0
+  fi
+  local NOW
+  NOW="$(date +%s)"
+  local AVERAGE=$(((NOW - ESTIMATE_START_EPOCH) / ESTIMATE_CHUNKS_DONE))
+  local REMAINING=$((AVERAGE * LEFT))
+  local FINISH
+  FINISH="$(date -d "@$((NOW + REMAINING))" '+%a %d %b %H:%M')"
+  local IN_TEXT="$((REMAINING / 60)) min"
+  if [ "${REMAINING}" -ge 3600 ]
+  then
+    IN_TEXT="$((REMAINING / 3600)) h $(((REMAINING % 3600) / 60)) min"
+  fi
+  inf "  chunk ${YELLOW}${CHUNK_ID}${CYAN} of ${YELLOW}${LAST_VIDEO_FRAGMENT_ID}${CYAN} done, about ${YELLOW}$((AVERAGE / 60)) min $((AVERAGE % 60)) s${CYAN} per chunk (${ESTIMATE_CHUNKS_DONE} in this run): estimated finish ${YELLOW}${FINISH}${CYAN} (in ${IN_TEXT})"
+  }
+
 # checking_destination_space TRACKS_JSON SOURCE TRACK_IDS PART... - stops (exit 1) before the join when
 # the destination has too little free space for the joined movie (README Planned 10: on 22 Nov the join
 # of Project Hail Mary failed on a full /media/ready, and the run had to be started again only to join).
@@ -1981,6 +2011,11 @@ do
       continue
     fi
   fi
+  # the first chunk this run works on (not skipped) starts the clock of the finish estimate
+  if [ -z "${ESTIMATE_START_EPOCH}" ]
+  then
+    ESTIMATE_START_EPOCH="$(date +%s)"
+  fi
   CURRENTLY_MANAGED_VIDEO_PART_PATH=$(grep "video_part_minute_${VIDEO_FRAGMENT_ID}.mkv" "${LOG}/${WHOLE_MOVIE_NAME_ARRAY[*]}_splitting_video.log" | grep ${VIDEO_FRAGMENT_ID} | awk '{print $3}' | sed "s/'//g")
   CURRENTLY_MANAGED_VIDEO_PART_FILENAME=$(echo ${CURRENTLY_MANAGED_VIDEO_PART_PATH} | awk -F\/ '{print $NF}')
   if [ -z "${CURRENTLY_MANAGED_VIDEO_PART_FILENAME}" ] || [ ! -s "${CURRENTLY_MANAGED_VIDEO_PART_FILENAME}" ]
@@ -2007,6 +2042,7 @@ do
   if [[ ${NCNN_METHOD} == none ]]
   then
     encoding_source_chunk "${VIDEO_FRAGMENT_ID}" "${CURRENTLY_MANAGED_VIDEO_PART_FILENAME}"
+    estimating_finish "${VIDEO_FRAGMENT_ID}"
     continue
   fi
   retrying_lost_gpus "${VIDEO_FRAGMENT_ID}"
@@ -2144,6 +2180,8 @@ do
     fi
     # -x clears only the visible screen and keeps the scrollback
     clear -x
+    # first on the new screen, so it stays visible while the next chunk works
+    estimating_finish "${VIDEO_FRAGMENT_ID}"
   fi
 done
 # the final encode and VMAF of the last chunk have no next chunk to run alongside, so they are waited for here

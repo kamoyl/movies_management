@@ -532,6 +532,15 @@ assert_contains "a crf10 intermediate codec needs about 12x less for its merged 
 OUTPUT="$(run_with_helpers "${SPACE_SETUP}"'; FINAL_ENCODING=no; truncate -s 10G video_part_minute_001.mkv; checking_free_space film.mkv' 2>&1)"
 assert_contains "without -E every merged part is kept, so all are allowed for" "${OUTPUT}" "3 merged parts (all kept without -E)"
 
+echo "estimated finish of the run after each chunk (Planned 11)"
+ESTIMATE_SETUP='eval "$(sed -n "/^estimating_finish()/,/^  }/p" "'"${REPO_ROOT}"'/interpolation_nncn")"; LAST_VIDEO_FRAGMENT_ID=010; ESTIMATE_CHUNKS_DONE=1'
+OUTPUT="$(run_with_helpers "${ESTIMATE_SETUP}"'; ESTIMATE_START_EPOCH=$(($(date +%s) - 600)); estimating_finish 002' 2>&1)"
+assert_contains "the average of this run's chunks times the chunks left" "${OUTPUT}" "chunk 002 of 010 done, about 5 min 0 s per chunk (2 in this run): estimated finish "
+assert_contains "and how long until then" "${OUTPUT}" "(in 40 min)"
+OUTPUT="$(run_with_helpers "${ESTIMATE_SETUP}"'; ESTIMATE_START_EPOCH=$(($(date +%s) - 1800)); estimating_finish 002' 2>&1)"
+assert_contains "hours above an hour" "${OUTPUT}" "(in 2 h 0 min)"
+OUTPUT="$(run_with_helpers "${ESTIMATE_SETUP}"'; ESTIMATE_START_EPOCH=$(($(date +%s) - 600)); estimating_finish 010; echo "END ${ESTIMATE_CHUNKS_DONE}"' 2>&1)"
+assert_not_contains "nothing after the last chunk" "${OUTPUT}" "estimated finish"
 echo "free space at the destination before the join (README Planned 10)"
 DEST_SETUP='eval "$(sed -n "/^checking_destination_space()/,/^  }/p" "'"${REPO_ROOT}"'/interpolation_nncn")"; rm -rf dest; mkdir -p dest/ready; cd dest || exit 99; FINAL_VIDEO_FILE="$PWD/ready/Film.mkv"; VIDEO_LENGTH=1000; FREE_SPACE_MARGIN_GB=2; truncate -s 6G p1.mkv; truncate -s 4G p2.mkv; printf "%s" "{\"tracks\":[{\"id\":0,\"type\":\"video\",\"properties\":{\"tag_number_of_bytes\":\"99999999999\"}},{\"id\":1,\"type\":\"audio\",\"properties\":{\"tag_number_of_bytes\":\"4294967296\"}},{\"id\":3,\"type\":\"subtitles\",\"properties\":{}}]}" > tracks.json; df() { printf "Avail\n%s\n" "${DEST_FREE}"; }'
 OUTPUT="$(run_with_helpers "${DEST_SETUP}"'; DEST_FREE=$((20 * 1024 * 1024 * 1024)); checking_destination_space tracks.json source.mkv "1,3" p1.mkv p2.mkv; echo REACHED' 2>&1)"
