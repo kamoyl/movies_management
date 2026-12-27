@@ -39,6 +39,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Misc
 
+- BACKLOG: park S60 (log watchdog is enough for now) ([956836a](https://github.com/kamoyl/movies_management/commit/956836a2d315d83b5a71b9425b53a9bf1d5d4088) by Kamoyl).
 - S58: stop a stalled NCNN instead of waiting for it ([c2ce6ca](https://github.com/kamoyl/movies_management/commit/c2ce6cad917960d403cd4380007c82bd682a8732) by Kamoyl).
 - BACKLOG: S58 add the stall as seen in the metrics ([b12449a](https://github.com/kamoyl/movies_management/commit/b12449a14b8f1e11491c0245205b1b5f27674f44) by Kamoyl).
 - BACKLOG: S59 cause found - disk full while rewriting ([5b27129](https://github.com/kamoyl/movies_management/commit/5b27129156a5721aedd5d90e428d279db434732b) by Kamoyl).
