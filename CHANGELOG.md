@@ -39,6 +39,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Misc
 
+- BACKLOG: S59 empty split points file blocks resume ([38d5686](https://github.com/kamoyl/movies_management/commit/38d5686aec1206ef8707cf210cae9cf0f38e46fd) by Kamoyl).
 - BACKLOG: S58 RIFE stall when a GPU falls off the bus ([53b49fe](https://github.com/kamoyl/movies_management/commit/53b49febb4df69a5a1dbf9e956b602b444eb9d70) by Kamoyl).
 - interpolation_nncn: estimated finish of the run after each chunk (Planned 11) ([ba01953](https://github.com/kamoyl/movies_management/commit/ba01953492bd225e6989b8f855895e5f821d51e9) by Kamoyl).
 - BACKLOG: close S56 (display wrapping, the data is intact) ([6f01e2c](https://github.com/kamoyl/movies_management/commit/6f01e2cf81fb562661e7ebdcffb771144f925716) by Kamoyl).
