@@ -1000,6 +1000,38 @@ ncnn_gpu_lost()
   grep -qaE 'vk[A-Za-z]+ failed -4' "${1}" 2>/dev/null
   }
 
+# A GPU can also fail with no error from NCNN: on 25 Dec card0 (RX 580) fell off the PCIe bus
+# (kernel: "SMU message ... failed: response is 65535", "ring comp_1.1.0 timeout") and NCNN waited
+# for it, 0 % busy, for 4.5 h until stopped by hand (backlog S58). NCNN logs a line per finished
+# frame, so when its log does not grow for NCNN_STALL_SEC while it runs (not paused by
+# throttling_ncnn), it is taken as stalled and handled like a lost GPU: the kernel log or a probe
+# names the card, and the chunk is done again on the GPUs which still work. A 4K frame takes
+# about a second on rig2, so 300 s leaves room for a slower machine.
+NCNN_STALL_SEC="${NCNN_STALL_SEC:-300}"
+
+# ncnn_stalled NCNN_LOG - one check, true (and NCNN_STALLED=yes) when NCNN_LOG has not grown for
+# NCNN_STALL_SEC; NCNN_LOG_SIZE and NCNN_PROGRESS_EPOCH keep the state (NCNN_PROGRESS_EPOCH=""
+# starts it again, before each chunk); a pause restarts the clock
+ncnn_stalled()
+{
+  local NOW_EPOCH
+  local LOG_SIZE
+  NOW_EPOCH="$(date +%s)"
+  LOG_SIZE="$(wc -c < "${1}" 2>/dev/null | tr -d ' ')"
+  if [[ -z ${NCNN_PROGRESS_EPOCH} ]] || [[ ${NCNN_PAUSED:-no} == yes ]] || [[ ${LOG_SIZE} != "${NCNN_LOG_SIZE}" ]]
+  then
+    NCNN_LOG_SIZE="${LOG_SIZE}"
+    NCNN_PROGRESS_EPOCH="${NOW_EPOCH}"
+    return 1
+  fi
+  if [ $((NOW_EPOCH - NCNN_PROGRESS_EPOCH)) -ge "${NCNN_STALL_SEC}" ]
+  then
+    NCNN_STALLED="yes"
+    return 0
+  fi
+  return 1
+  }
+
 # ncnn_threads_for GPUS - NCNN_THREADS (-j load:proc:save) for a subset of the configured GPUs:
 # proc has one value per GPU of NCNN_GPUS_CONFIGURED, in the same order (a single value is kept)
 ncnn_threads_for()
@@ -1087,7 +1119,7 @@ probing_gpu()
   fi
   local NCNN_BINARY
   NCNN_BINARY="$(readlink -f "$(command -v "${NCNN_METHOD}-ncnn-vulkan")")"
-  if ! timeout "${GPU_PROBE_TIMEOUT_SEC}" "${NCNN_BINARY}" -g "${1}" "${PROBE_PARAMETERS[@]}" -i "${PROBE_DIR}/in" -o "${PROBE_OUT}" >> "${PROBE_LOG}" 2>&1
+  if ! timeout -k 10 "${GPU_PROBE_TIMEOUT_SEC}" "${NCNN_BINARY}" -g "${1}" "${PROBE_PARAMETERS[@]}" -i "${PROBE_DIR}/in" -o "${PROBE_OUT}" >> "${PROBE_LOG}" 2>&1
   then
     return 1
   fi
@@ -1100,7 +1132,8 @@ probing_gpu()
   }
 
 # Stops NCNN after a lost GPU (CHUNK_GPU_LOST=yes); a process stuck in the driver may ignore
-# SIGTERM, so it gets SIGKILL after 10 s
+# SIGTERM, so it gets SIGKILL after 10 s. One that outlives SIGKILL as well is stuck in the kernel
+# (only a reboot frees it), and waiting for it would hang the run, so the run stops
 stopping_ncnn_after_gpu_loss()
 {
   local WAITED_SEC=0
@@ -1113,6 +1146,18 @@ stopping_ncnn_after_gpu_loss()
     WAITED_SEC=$((WAITED_SEC + 1))
   done
   kill -KILL "${NCNN_BACKGROUND_PROCESS_PID}" 2>/dev/null
+  WAITED_SEC=0
+  while [ "${WAITED_SEC}" -lt 10 ] && kill -0 "${NCNN_BACKGROUND_PROCESS_PID}" 2>/dev/null
+  do
+    sleep 1
+    WAITED_SEC=$((WAITED_SEC + 1))
+  done
+  if kill -0 "${NCNN_BACKGROUND_PROCESS_PID}" 2>/dev/null
+  then
+    error "  NCNN (PID ${YELLOW}${NCNN_BACKGROUND_PROCESS_PID}${RED}) cannot be stopped, it is stuck in the GPU driver: a reboot is needed (check ${BLUE}journalctl -k${RED}); finished chunks are kept"
+    ERROR_CODE="1"
+    failed
+  fi
   }
 
 # highest_unneeded_input_frame NCNN_LOG - prints the highest input frame no unfinished output needs
@@ -1729,10 +1774,12 @@ interpolation_video_file()
   # meanwhile NCNN is kept behind the extraction (throttling_ncnn); a lost GPU stops NCNN at once
   NCNN_PAUSED="no"
   CHUNK_GPU_LOST="no"
+  NCNN_STALLED="no"
+  NCNN_PROGRESS_EPOCH=""
   local NCNN_LOG_FILE="${LOG}/${MOVIE_NAME_ARRAY[*]}_ncnn_${NCNN_METHOD}.log"
   while ps -p "${FFMPEG_EX_BACKGROUND_PROCESS_PID}" > /dev/null 2>&1
   do
-    if ncnn_gpu_lost "${NCNN_LOG_FILE}"
+    if ncnn_gpu_lost "${NCNN_LOG_FILE}" || ncnn_stalled "${NCNN_LOG_FILE}"
     then
       stopping_ncnn_after_gpu_loss
       break
@@ -1752,7 +1799,7 @@ interpolation_video_file()
   wait_for_step "${FFMPEG_EX_BACKGROUND_PROCESS_PID}" "frames extraction (ffmpeg)" "${LOG}/${MOVIE_NAME_ARRAY[*]}_inter_inframes.log"
   while [[ ${CHUNK_GPU_LOST} == no ]] && ps -p "${NCNN_BACKGROUND_PROCESS_PID}" > /dev/null 2>&1
   do
-    if ncnn_gpu_lost "${NCNN_LOG_FILE}"
+    if ncnn_gpu_lost "${NCNN_LOG_FILE}" || ncnn_stalled "${NCNN_LOG_FILE}"
     then
       stopping_ncnn_after_gpu_loss
     else
@@ -1766,7 +1813,12 @@ interpolation_video_file()
     wait "${NCNN_BACKGROUND_PROCESS_PID}" 2>/dev/null
     WAITED_PIDS="${WAITED_PIDS} ${NCNN_BACKGROUND_PROCESS_PID}"
     waiting_for_chunk_steps
-    warn "  a GPU was lost (Vulkan device lost) during ${YELLOW}${MOVIE_NAME_ARRAY[*]}${WINE}, NCNN stopped; the chunk is done again on the GPUs which still work (log: ${NCNN_LOG_FILE})"
+    if [[ ${NCNN_STALLED} == yes ]]
+    then
+      warn "  NCNN made no progress for ${NCNN_STALL_SEC} s during ${YELLOW}${MOVIE_NAME_ARRAY[*]}${WINE} (a GPU hung or fell off the bus, no error from NCNN), NCNN stopped; the chunk is done again on the GPUs which still work (log: ${NCNN_LOG_FILE})"
+    else
+      warn "  a GPU was lost (Vulkan device lost) during ${YELLOW}${MOVIE_NAME_ARRAY[*]}${WINE}, NCNN stopped; the chunk is done again on the GPUs which still work (log: ${NCNN_LOG_FILE})"
+    fi
     return
   fi
   wait_for_step "${NCNN_BACKGROUND_PROCESS_PID}" "interpolation (${NCNN_METHOD}-ncnn-vulkan)" "${NCNN_LOG_FILE}"
