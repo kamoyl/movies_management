@@ -39,6 +39,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Misc
 
+- S44: Ballerina test runs table (21 runs, times, VMAF, sizes) ([a284fbe](https://github.com/kamoyl/movies_management/commit/a284fbee8c834025b9021194520716efb02d5b47) by Kamoyl).
 - BACKLOG: S59 (b) dropped, (a) covers it ([cf125af](https://github.com/kamoyl/movies_management/commit/cf125affb58191bf4ad5e911b0366357a4494eba) by Kamoyl).
 - Split points file written atomically, never emptied (S59 a) ([83b368b](https://github.com/kamoyl/movies_management/commit/83b368bc935885c65723bb6bd19a9403078a6678) by Kamoyl).
 - packaging: HandBrakeCLI 1.12.0 RPM with bundled SVT-AV1 4.3.1 (S32) ([5cf739b](https://github.com/kamoyl/movies_management/commit/5cf739b83ce8e84219f196a7075cf71fb557f5ed) by Kamoyl).
