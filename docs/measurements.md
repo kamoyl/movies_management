@@ -74,4 +74,4 @@ What it means:
 - **The final AV1 encode removes the grain, not RIFE.** The same 0.4 without interpolation (`-N none`, HDR); in PQ the grain is only ~3 codes, too small for the encoder to keep, while tone mapping lifts it to ~8 codes, so the SDR output keeps more.
 - **HDR kept is the default since 15 Dec**, after the colour fixes (BT.601 vs BT.709 matrix, HDR10 tags). Tone mapping (`-t`) is for SDR screens.
 - **`-g` restores the grain** when it is wanted; for Ballerina it was not.
-- Sizes and times of these clips were not recorded.
+- Sizes, run times and VMAF of all 21 test runs (12–14 Dec): [Ballerina test runs](ballerina_tests_2026-12.md).

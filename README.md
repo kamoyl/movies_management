@@ -17,6 +17,7 @@ This README covers what the repository is and how to start. The details are in `
 |---|---|
 | [`interpolation_nncn`](docs/interpolation_nncn.md) | options, Blu-ray input, the run report (`-R`), the service run (`-S`), split points, the final encode (`-E`), encode only (`-N none`), the encoder (`-c`), the intermediate codec, examples |
 | [Measurements](docs/measurements.md) | what decided grain, interpolation, the RIFE model, HDR kept vs tone mapped (Ballerina), and HandBrake vs ffmpeg |
+| [Ballerina test runs](docs/ballerina_tests_2026-12.md) | one minute of Ballerina with every option combination (HDR kept, `-N none`, `-g`, `-c x265`), twice: run time, encode time, VMAF, size |
 | [Pitfalls and improvements](docs/pitfalls_and_improvements.md) | what real movies break (open GOPs, frame counts, audio, names) and how the scripts were improved |
 | [Performance optimization](docs/performance.md) | the baseline, the **Done** and **Planned** lists, how to measure; "README Done 61" or "Planned 10" in comments, commits and the backlog refer to these lists (they were in this file until 17 Dec 2026) |
 | [Interpolation reference notes](docs/reference_notes.md) | further reading, AMD GPU monitoring, Blu-ray streams, HDR/SDR, tone mapping, VMAF commands |
