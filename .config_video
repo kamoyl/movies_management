@@ -2699,7 +2699,19 @@ checking_split_points_file()
       done
     fi
   fi
-  printf '%s\n%s\n' "${NEW_SPLIT_POINTS}" "$(split_points_fingerprint "${WHOLE_MOVIE_NAME_ARRAY[*]}.mkv")" > "${SPLIT_POINTS_FILE}"
+  local NEW_CONTENT
+  NEW_CONTENT="$(printf '%s\n%s' "${NEW_SPLIT_POINTS}" "$(split_points_fingerprint "${WHOLE_MOVIE_NAME_ARRAY[*]}.mkv")")"
+  if [ -s "${SPLIT_POINTS_FILE}" ] && [[ "$(cat "${SPLIT_POINTS_FILE}")" == "${NEW_CONTENT}" ]]
+  then
+    return 0
+  fi
+  # a temporary file renamed over the old one: "> file" empties the file first, so a full disk
+  # or a stop while writing left it empty (Ray Gunn, 26 Dec: every resume then stopped)
+  if ! printf '%s\n' "${NEW_CONTENT}" 2>/dev/null > "${SPLIT_POINTS_FILE}.tmp" || ! mv -f -- "${SPLIT_POINTS_FILE}.tmp" "${SPLIT_POINTS_FILE}" 2>/dev/null
+  then
+    rm -f -- "${SPLIT_POINTS_FILE}.tmp"
+    warn "  could not write ${YELLOW}${SPLIT_POINTS_FILE}${WINE} (disk full?), the previous one is kept"
+  fi
   }
 
 # The movie is split in the background, so chunk 001 starts while later chunks are still being

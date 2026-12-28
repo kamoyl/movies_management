@@ -459,6 +459,11 @@ OUTPUT="$(run_with_helpers "${GUARD_SETUP}"'; RESUME=yes; echo "60.000s" > Film_
 assert_contains "other split points: the run says to start with -F" "${OUTPUT}" "start the movie again with -F"
 run_with_helpers "${GUARD_SETUP}"'; RESUME=yes; printf "Film\nfilm\n" > video_part_minute_001_rife_48_encoded.mkv.done; checking_split_points_file' > /dev/null 2>&1
 assert_status "an older version's encoded marker (two lines) is recognized" 2 $?
+OUTPUT="$(run_with_helpers "${GUARD_SETUP}"'; RESUME=no; checking_split_points_file; touch -d "2026-01-01 00:00" Film_split_points.txt; checking_split_points_file; echo "MTIME=$(stat -c %Y Film_split_points.txt)"; chmod a-w .; SPLIT_TIMESTAMPS="70.000s"; checking_split_points_file; chmod u+w .; echo "KEPT=$(head -n1 Film_split_points.txt)"; ls Film_split_points.txt.tmp 2>/dev/null || echo "NO_TMP"' 2>&1)"
+assert_contains "unchanged split points are not written again" "${OUTPUT}" "MTIME=$(date -d '2026-01-01 00:00' +%s)"
+assert_contains "a failed write keeps the previous points file" "${OUTPUT}" "KEPT=62.000s"
+assert_contains "a failed write warns" "${OUTPUT}" "the previous one is kept"
+assert_contains "a failed write leaves no temporary file" "${OUTPUT}" "NO_TMP"
 REUSE_SETUP='WHOLE_MOVIE_NAME_ARRAY=(Film); SPLIT_TIME_SEC=60; FRESH_START=no; RESUME=yes; SPLIT_PART_START=001; rm -f Film_split_points.txt video_part_minute_*.done; echo movie > Film.mkv; touch -d "2026-01-01 00:00" Film.mkv'
 OUTPUT="$(run_with_helpers "${REUSE_SETUP}"'; SPLIT_TIMESTAMPS="62.000s,121.500s"; checking_split_points_file; SPLIT_TIMESTAMPS=""; if reusing_split_points Film.mkv; then echo "SAME=${SPLIT_TIMESTAMPS}"; fi; FRESH_START=yes; reusing_split_points Film.mkv || echo "F=scan"; FRESH_START=no; SPLIT_TIME_SEC=30; reusing_split_points Film.mkv || echo "SETTINGS=scan"; SPLIT_TIME_SEC=60; touch Film.mkv; reusing_split_points Film.mkv || echo "TOUCHED=scan"; echo 62.000s > Film_split_points.txt; reusing_split_points Film.mkv || echo "OLD=scan"; RESUME=no; SPLIT_TIMESTAMPS=""; checking_split_points_file; SPLIT_TIMESTAMPS=x; reusing_split_points Film.mkv && echo "NONE=[${SPLIT_TIMESTAMPS}]"; rm -f Film.mkv Film_split_points.txt' 2>&1)"
 assert_contains "a resumed run reuses the saved split points of an unchanged input" "${OUTPUT}" "SAME=62.000s,121.500s"
