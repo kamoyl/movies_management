@@ -39,6 +39,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Misc
 
+- Split points file written atomically, never emptied (S59 a) ([83b368b](https://github.com/kamoyl/movies_management/commit/83b368bc935885c65723bb6bd19a9403078a6678) by Kamoyl).
 - packaging: HandBrakeCLI 1.12.0 RPM with bundled SVT-AV1 4.3.1 (S32) ([5cf739b](https://github.com/kamoyl/movies_management/commit/5cf739b83ce8e84219f196a7075cf71fb557f5ed) by Kamoyl).
 - BACKLOG: S32 own HandBrake 1.12.0 RPM (SVT-AV1 4.3.1) 39 % faster ([c42fdbf](https://github.com/kamoyl/movies_management/commit/c42fdbf1ef7635854442b06e6ac15284517a7c52) by Kamoyl).
 - BACKLOG: S32 measured (SVT-AV1 4.3.0 ~25 % faster than 3.1.2) ([90135f6](https://github.com/kamoyl/movies_management/commit/90135f6036db6288f62d56641f1099a3f4badfd1) by Kamoyl).
