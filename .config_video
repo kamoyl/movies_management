@@ -392,30 +392,32 @@ mp4_to_mkv()
 # becomes FILE_NAME.mkv in the current directory. mkvmerge reads a playlist directly: its pieces in
 # order, the chapters and the track languages (Blu-ray stores no track names). The playlist is
 # BLURAY_PLAYLIST (-P) or the longest one: discs carry dozens of short ones (extras, menus). A
-# finished conversion is marked by FILE_NAME.mkv.done, holding the playlist, so a resumed run
+# playlist that uses one piece (m2ts) more than once is a decoy (S61: Spider-Man - Brand New Day,
+# a 65 s clip 252 times, 4:33:16, longer than the 2:25:02 film); the automatic choice skips it,
+# unless every playlist repeats pieces. A finished conversion is marked by FILE_NAME.mkv.done, holding the playlist, so a resumed run
 # reuses it; another -P converts again. The disc must be decrypted (a backup copy, e.g. MakeMKV).
 bluray_to_mkv()
 {
   local DISC_DIR="${FILE_NAME}"
   local OUTPUT_FILE="${FILE_NAME}.mkv"
   local CONVERSION_LOG="${LOG}/${FILE_NAME}_bluray-2-mkv.log"
-  local PLAYLIST_FILE PLAYLIST_INFO PLAYLIST_LINE
+  local PLAYLIST_FILE PLAYLIST_INFO PLAYLIST_LINE PLAYLIST_REPEATS
   local PLAYLIST_LINES=()
-  local SORTED_LINES CHOSEN_LINE CHOSEN_DURATION SAME_DURATION
+  local SORTED_LINES CHOSEN_LINE CHOSEN_DURATION SAME_DURATION DECOYS
   local CHOSEN_PLAYLIST="" CHOSEN_SIZE="0" FREE_BYTES MKVMERGE_STATUS
   start_time_collecting
   inf "  conversion of the Blu-ray folder ${YELLOW}${DISC_DIR}${CYAN} to mkv"
-  # one line per playlist: duration (ns) TAB size (bytes) TAB file name
+  # one line per playlist: duration (ns) TAB size (bytes) TAB file name TAB repeated pieces
   for PLAYLIST_FILE in "${DISC_DIR}"/BDMV/PLAYLIST/*.mpls
   do
     if [ ! -f "${PLAYLIST_FILE}" ]
     then
       continue
     fi
-    PLAYLIST_INFO="$(mkvmerge -J "${PLAYLIST_FILE}" 2>/dev/null | jq -r '[(.container.properties.playlist_duration // 0), (.container.properties.playlist_size // 0)] | @tsv' 2>/dev/null)"
-    if [[ ${PLAYLIST_INFO} =~ ^[0-9]+$'\t'[0-9]+$ ]]
+    PLAYLIST_INFO="$(mkvmerge -J "${PLAYLIST_FILE}" 2>/dev/null | jq -r '.container.properties | (.playlist_file // []) as $P | [(.playlist_duration // 0), (.playlist_size // 0), (($P | length) - ($P | unique | length))] | @tsv' 2>/dev/null)"
+    if [[ ${PLAYLIST_INFO} =~ ^([0-9]+$'\t'[0-9]+)$'\t'([0-9]+)$ ]]
     then
-      PLAYLIST_LINES+=("${PLAYLIST_INFO}"$'\t'"$(basename -- "${PLAYLIST_FILE}")")
+      PLAYLIST_LINES+=("${BASH_REMATCH[1]}"$'\t'"$(basename -- "${PLAYLIST_FILE}")"$'\t'"${BASH_REMATCH[2]}")
     fi
   done
   if [ "${#PLAYLIST_LINES[@]}" -eq 0 ]
@@ -435,18 +437,32 @@ bluray_to_mkv()
       failed
     fi
   else
-    CHOSEN_LINE="$(head -n 1 <<< "${SORTED_LINES}")"
+    CHOSEN_LINE="$(awk -F '\t' '$4 == 0' <<< "${SORTED_LINES}" | head -n 1)"
+    if [ -z "${CHOSEN_LINE}" ]
+    then
+      CHOSEN_LINE="$(head -n 1 <<< "${SORTED_LINES}")"
+    fi
   fi
   CHOSEN_DURATION="$(cut -f 1 <<< "${CHOSEN_LINE}")"
   CHOSEN_SIZE="$(cut -f 2 <<< "${CHOSEN_LINE}")"
   CHOSEN_PLAYLIST="$(cut -f 3 <<< "${CHOSEN_LINE}")"
   inf "    playlists (the longest first, ${#PLAYLIST_LINES[@]} in all; another one with -P NNNNN):"
-  while IFS=$'\t' read -r PLAYLIST_LINE PLAYLIST_INFO PLAYLIST_FILE
+  while IFS=$'\t' read -r PLAYLIST_LINE PLAYLIST_INFO PLAYLIST_FILE PLAYLIST_REPEATS
   do
-    inf "      ${PLAYLIST_FILE}  $(awk -v NS="${PLAYLIST_LINE}" -v B="${PLAYLIST_INFO}" 'BEGIN { S = int(NS / 1000000000); printf "%d:%02d:%02d  %.1f GB", S / 3600, (S % 3600) / 60, S % 60, B / 1000000000 }')$(if [[ ${PLAYLIST_FILE} == "${CHOSEN_PLAYLIST}" ]]; then printf '  <- used'; fi)"
+    inf "      ${PLAYLIST_FILE}  $(awk -v NS="${PLAYLIST_LINE}" -v B="${PLAYLIST_INFO}" 'BEGIN { S = int(NS / 1000000000); printf "%d:%02d:%02d  %.1f GB", S / 3600, (S % 3600) / 60, S % 60, B / 1000000000 }')$(if [[ ${PLAYLIST_FILE} == "${CHOSEN_PLAYLIST}" ]]; then printf '  <- used'; fi)$(if [ "${PLAYLIST_REPEATS}" -gt 0 ]; then printf '  (repeats pieces)'; fi)"
   done < <(head -n 5 <<< "${SORTED_LINES}")
+  # decoys: playlists longer than the chosen one, made of the same pieces over and over
+  DECOYS="$(awk -F '\t' -v D="${CHOSEN_DURATION}" '$4 > 0 && $1 > D { print $3 }' <<< "${SORTED_LINES}" | tr '\n' ' ')"
+  if [ -z "${BLURAY_PLAYLIST}" ] && [ -n "${DECOYS}" ]
+  then
+    warn "    skipped as decoys (longer, but repeating the same pieces): ${DECOYS}- if the result is wrong, choose one with -P"
+  fi
+  if [ "$(cut -f 4 <<< "${CHOSEN_LINE}")" -gt 0 ]
+  then
+    warn "    ${CHOSEN_PLAYLIST} repeats the same pieces (a decoy?) - check the result, or choose another one with -P"
+  fi
   # some discs hide the film among playlists of the same length in a wrong order (obfuscation)
-  SAME_DURATION="$(awk -F '\t' -v D="${CHOSEN_DURATION}" '$1 == D { print $3 }' <<< "${SORTED_LINES}" | tr '\n' ' ')"
+  SAME_DURATION="$(awk -F '\t' -v D="${CHOSEN_DURATION}" '$1 == D && $4 == 0 { print $3 }' <<< "${SORTED_LINES}" | tr '\n' ' ')"
   if [ -z "${BLURAY_PLAYLIST}" ] && [ "$(wc -w <<< "${SAME_DURATION}")" -gt 1 ]
   then
     warn "    playlists of the same length: ${SAME_DURATION}- if the result is wrong (scenes out of order), choose one with -P"

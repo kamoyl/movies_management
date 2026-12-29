@@ -242,12 +242,13 @@ echo "bluray_to_mkv (mkvmerge replaced by a fake; each playlist holds its durati
 mkdir -p "${WORK_DIR}/bdbin"
 cat > "${WORK_DIR}/bdbin/mkvmerge" <<'EOF'
 #!/usr/bin/env bash
-# fake mkvmerge: -J PLAYLIST prints the duration (s) and size (bytes) written in the playlist;
-# -o OUTPUT PLAYLIST writes the output and records the playlist converted
+# fake mkvmerge: -J PLAYLIST prints the duration (s), size (bytes) and the pieces (m2ts names, if
+# any) written in the playlist; -o OUTPUT PLAYLIST writes the output and records the playlist converted
 if [ "$1" = "-J" ]
 then
-  read -r SECONDS_IN SIZE_IN < "$2"
-  printf '{"container":{"properties":{"playlist_duration":%s,"playlist_size":%s}}}\n' "${SECONDS_IN}000000000" "${SIZE_IN}"
+  read -r SECONDS_IN SIZE_IN PIECES_IN < "$2"
+  PIECES_JSON="$(for P in ${PIECES_IN}; do printf '"%s",' "${P}"; done)"
+  printf '{"container":{"properties":{"playlist_duration":%s,"playlist_size":%s,"playlist_file":[%s]}}}\n' "${SECONDS_IN}000000000" "${SIZE_IN}" "${PIECES_JSON%,}"
 elif [ "$1" = "-o" ]
 then
   echo "fake mkv" > "$2"
@@ -272,6 +273,17 @@ assert_status   "an unreadable -P playlist stops with 1" 1 "${STATUS}"
 OUTPUT="$(PATH="${WORK_DIR}/bdbin:${PATH}" run_with_helpers "${BD_SETUP}"'; df() { printf "Avail\n1000\n"; }; bluray_to_mkv' 2>&1)"; STATUS=$?
 assert_status   "too little free space stops with 1" 1 "${STATUS}"
 assert_contains "and says why" "${OUTPUT}" "not enough space"
+OUTPUT="$(PATH="${WORK_DIR}/bdbin:${PATH}" run_with_helpers "${BD_SETUP}"'; echo "9000 5000 00002.m2ts" > "My.Disc 2024/BDMV/PLAYLIST/00800.mpls"; echo "16380 7000 00005.m2ts 00005.m2ts 00005.m2ts" > "My.Disc 2024/BDMV/PLAYLIST/00020.mpls"; bluray_to_mkv; echo "CONVERTED=$(cat converted.txt)"' 2>&1)"
+assert_contains "skips a longer playlist repeating its pieces (decoy)" "${OUTPUT}" "CONVERTED=00800.mpls"
+assert_contains "lists the decoy as such" "${OUTPUT}" "00020.mpls  4:33:00  0.0 GB  (repeats pieces)"
+assert_contains "and warns that it was skipped" "${OUTPUT}" "skipped as decoys (longer, but repeating the same pieces): 00020.mpls"
+OUTPUT="$(PATH="${WORK_DIR}/bdbin:${PATH}" run_with_helpers "${BD_SETUP}"'; echo "16380 7000 00005.m2ts 00005.m2ts" > "My.Disc 2024/BDMV/PLAYLIST/00020.mpls"; BLURAY_PLAYLIST=00020.mpls; bluray_to_mkv; echo "CONVERTED=$(cat converted.txt)"' 2>&1)"
+assert_contains "-P still converts a playlist repeating its pieces" "${OUTPUT}" "CONVERTED=00020.mpls"
+assert_contains "with a warning" "${OUTPUT}" "00020.mpls repeats the same pieces (a decoy?)"
+if [[ ${OUTPUT} == *"skipped as decoys"* ]]; then fail "-P: no skipped-decoys warning"; else pass "-P: no skipped-decoys warning"; fi
+OUTPUT="$(PATH="${WORK_DIR}/bdbin:${PATH}" run_with_helpers "${BD_SETUP}"'; for P in 00000 00800 00001; do echo "100 1000 00009.m2ts 00009.m2ts" > "My.Disc 2024/BDMV/PLAYLIST/$P.mpls"; done; echo "200 1000 00007.m2ts 00007.m2ts" > "My.Disc 2024/BDMV/PLAYLIST/00001.mpls"; bluray_to_mkv; echo "CONVERTED=$(cat converted.txt)"' 2>&1)"
+assert_contains "when every playlist repeats pieces, the longest is taken" "${OUTPUT}" "CONVERTED=00001.mpls"
+assert_contains "with a warning" "${OUTPUT}" "00001.mpls repeats the same pieces (a decoy?)"
 
 echo "converting_hdr2sdr (only decides; tone mapping is done by the frames extraction)"
 HDR_SETUP='TMP="$PWD/t"; LOG="$PWD/log"; mkdir -p "$TMP" "$LOG"; MOVIE_NAME_ARRAY=(hdr); echo x > hdr.mkv

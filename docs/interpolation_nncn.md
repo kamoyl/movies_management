@@ -65,6 +65,7 @@ cd /media/download && interpolation_nncn -i Project.Hail.Mary -o var -O var_out 
 
 - `mkvmerge` reads the playlist directly: one pass joins the pieces in order and keeps the chapters and track languages (a Blu-ray stores no track names).
 - The longest playlist is taken as the film; discs carry dozens of short ones for extras and menus. The run lists the five longest (length, size, the one used); `-P NNNNN` takes another one.
+- A playlist that uses the same piece (`.m2ts`) more than once is a decoy and is skipped, with a warning naming it: Spider-Man - Brand New Day has a 4:33:16 playlist that is one 65 s clip 252 times, longer than the 2:25:02 film. If every playlist repeats pieces, the longest is taken, with a warning; `-P` takes a decoy too, with a warning.
 - Some discs hide the film among several playlists of the same length, only one of them in the right order. Then a warning lists them; if the result has scenes out of order, run again with `-P`.
 - `<folder>.mkv.done` records the playlist converted, so a resumed run reuses the `.mkv`; a different `-P` converts again. `-F` keeps it (it is the input, not a result).
 - The free space in the directory is checked first (the `.mkv` is about as big as the playlist's pieces); the log is `LOG/<folder>_bluray-2-mkv.log`.
